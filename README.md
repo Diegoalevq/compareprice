@@ -1,43 +1,68 @@
 # ComparePrice
 
-Proyecto final de Tópicos Especiales II — UTP. Director: Diego Viña.
+Proyecto final de Tópicos Especiales II de la Universidad Tecnológica de Panamá, dirigido por Diego Viña.
 
-Compara precios de 3 supermercados de Panamá, con 30 productos en 5 categorías, historial, listas y ahorro potencial. Roles: admin y consumer. Estado: estructura inicial; funcionalidades aún no implementadas.
+ComparePrice comparará precios de 3 supermercados de Panamá para 30 productos en 5 categorías. Incluirá historial, listas de compras y ahorro potencial para los roles `admin` y `consumer`. La estructura inicial está lista. La API y la interfaz siguen pendientes de implementación.
 
-## Requisitos
-Git, GitHub CLI (`gh`), Bun, Docker Desktop con Compose, Cursor y Node.js/npm (solo para ejecutar el MCP de MongoDB).
+## Preparar Windows y PowerShell
 
-## Inicio local (PowerShell)
+Instala Git, Bun, Docker Desktop con Compose, Node.js LTS con npm y npx, Visual Studio Code, la [extensión oficial de Codex](https://developers.openai.com/codex/ide/) y la [CLI de Codex](https://developers.openai.com/codex/cli/) para las comprobaciones. Node.js se usa para ejecutar el servidor MCP de MongoDB. El proyecto usa Bun.
+
+Si ya tienes el repositorio, abre PowerShell en su raíz. Para obtener una copia nueva, ejecuta lo siguiente una sola vez.
+
 ```powershell
-Copy-Item .env.example .env
+git clone https://github.com/Diegoalevq/compareprice.git
+Set-Location compareprice
+```
+
+Inicia Docker Desktop, comprueba la rama y prepara los workspaces de backend y frontend.
+
+```powershell
+git status -sb
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 bun install
 docker compose up -d
 docker compose ps
 ```
-MongoDB queda accesible solo desde localhost. La API y el frontend se implementarán en fases posteriores; sus scripts dev todavía no son ejecutables. Los manifiestos usan workspaces y versiones por rangos; generar y versionar bun.lock al instalar por primera vez. `bun test` se habilita al incorporar las primeras pruebas reales.
 
-## MCP en Cursor
-Crear un token personal de GitHub de alcance limitado al repositorio, con permisos Issues y Pull requests de lectura/escritura y Contents de lectura/escritura si se necesita modificar ramas/archivos. No pegarlo en el repositorio ni en chats. En PowerShell:
+Compose inicia únicamente MongoDB 7 en `127.0.0.1:27017`. Para detenerlo y conservar los datos, ejecuta `docker compose down`. Se generó `bun.lock` mediante `bun install` y se incluye en los cambios del Issue #1. Los scripts `bun run dev` estarán disponibles cuando cada equipo implemente su aplicación.
+
+## Abrir el proyecto con Codex
+
+Usa ChatGPT para planificar y Codex en Visual Studio Code para trabajar en el repositorio. Cierra todas las ventanas de VS Code antes de iniciar la sesión para que el editor herede las variables de PowerShell.
+
+1. Configura `GITHUB_TOKEN` de forma privada en el entorno de usuario de Windows y abre una nueva sesión de PowerShell en la raíz. Usa un token de GitHub limitado a este repositorio y a los permisos necesarios para la tarea. Para consultar Issues y PR basta con lectura. Evita copiar secretos en chats, archivos del proyecto o comandos del historial.
+2. Define la URI de la instancia local de Compose y comprueba la presencia de ambas variables sin mostrar sus valores. El archivo `.env` de la aplicación no configura el proceso de Codex.
+
 ```powershell
-$secret = Read-Host 'Token GitHub' -AsSecureString
-$env:GITHUB_TOKEN = [System.Net.NetworkCredential]::new('', $secret).Password
-$env:MONGODB_MCP_URI = 'mongodb://127.0.0.1:27017/compareprice'
+$env:MDB_MCP_CONNECTION_STRING = 'mongodb://127.0.0.1:27017/compareprice'
+Test-Path Env:GITHUB_TOKEN
+Test-Path Env:MDB_MCP_CONNECTION_STRING
+cmd.exe /d /c npx --version
+code .
 ```
-Cerrar Cursor por completo y abrirlo desde esa misma sesión (`cursor .`) para heredar variables. El MCP de MongoDB es de solo lectura; la URI anterior sirve únicamente para la instancia local de desarrollo, sin autenticación y ligada a localhost. Para Atlas utilizar un usuario de solo lectura y su URI privada. Activar y verificar ambos servidores en Cursor Settings > Tools & MCP. Las variables del proceso no se cargan automáticamente desde .env.
 
-Referencias: https://github.com/github/github-mcp-server y https://github.com/mongodb-js/mongodb-mcp-server.
+3. Abre la extensión Codex, inicia sesión con ChatGPT y marca el proyecto como confiable en Codex tras revisar `.codex/config.toml`. Inicia una sesión nueva para cargar la configuración. Repite el paso 2 al abrir otra sesión de PowerShell. Si cambias variables, cierra el editor y vuelve a iniciarlo desde esa consola.
+4. Lee `AGENTS.md` y las especificaciones pertinentes en `specs/`. Indica el rol, el Issue y la rama en la tarea. Puedes invocar una de las siete skills de `.agents/skills/` escribiendo, por ejemplo, `$setup-devops` en Codex.
 
-## Publicación inicial
-El ZIP de entrega incluye .git y las ramas main/develop. Extraerlo completo, sin omitir archivos ocultos. Desde la raíz:
-```powershell
-git status
-git branch
-gh auth login
-gh repo create compareprice --private --source=. --remote=origin --push
-git push -u origin develop
-git switch develop
-```
-Usar un repositorio vacío nuevo; no inicializarlo con otro README. Si ya existe, comprobar su contenido antes de conectar el remoto. Configurar protección de main (según plan disponible), exigir PR y revisión humana. Crear Issues antes de las siguientes tareas. No hacer push directo a main después del arranque.
+## Verificar los servidores MCP
 
-## Organización
-AGENTS.md: reglas y roles. .cursor: skills y MCP. specs: contratos y bitácora. backend: API y pruebas. frontend: interfaz. Consultar CHANGELOG.md para cambios.
+La [configuración de Codex](https://developers.openai.com/codex/mcp/) habilita ambos servidores por defecto en el proyecto de confianza. En la terminal de VS Code ejecuta `codex.cmd mcp list` y confirma que aparecen `github` y `mongodb` habilitados. Abre `codex.cmd` y usa `/mcp` para inspeccionar sus herramientas. Comprueba cada conexión con una operación de lectura explícita.
+
+| Servidor | Funcionamiento | Solicitud de verificación en Codex |
+|---|---|---|
+| [GitHub](https://github.com/github/github-mcp-server) | HTTP con autenticación Bearer mediante `GITHUB_TOKEN` para Issues y PR. | Usa el MCP github para leer el título y estado del Issue #1 de Diegoalevq/compareprice. |
+| [MongoDB](https://github.com/mongodb-js/mongodb-mcp-server) | Codex pasa `MDB_MCP_CONNECTION_STRING` a npx por entorno. `cmd.exe /d /c` permite ejecutar npx desde Windows. `--readOnly` limita las operaciones. | Usa el MCP mongodb para listar las bases de datos con `list_databases`. |
+
+El 12 de diciembre de 2026 se verificaron ambos servidores. GitHub MCP permitió consultar el repositorio privado y el Issue #1. MongoDB MCP devolvió `admin`, `config` y `local`. La base `compareprice` aún no tenía datos y no aparecía en la lista.
+
+La primera ejecución de npx puede requerir acceso al registro de npm. Una lista de colecciones vacía es válida en una base nueva. Si una consulta falla, revisa la confianza del proyecto, las variables del proceso y los permisos de GitHub o el estado de Compose. Para una base remota usa una cuenta de solo lectura y configura su URI de forma privada en lugar de la local.
+
+## Flujo Git
+
+- Vincula cada tarea a un Issue. Crea la rama desde `develop` con prefijo `feat/`, `fix/`, `test/` o `docs/`. Si la rama ya existe, continúa en ella.
+- Revisa el diff, ejecuta `git diff --check` y `bun test` desde la raíz, y registra el resultado real en `specs/ai-log.md`. Mientras no existan pruebas, Bun informa `No tests found!`.
+- Sigue los formatos de commit de `AGENTS.md`. En el PR hacia `develop`, identifica al agente, enlaza el Issue y resume cambios y pruebas. Diego revisa e integra.
+- Para entregas abre un PR de `develop` a `main`. Usa `Closes #N` cuando corresponda cerrar el Issue al integrar en la rama predeterminada. Nunca hagas push directo a `main`.
+
+Consulta `CHANGELOG.md` para el historial de cambios.
