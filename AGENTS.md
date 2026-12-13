@@ -2,6 +2,11 @@
 
 Aplicación web académica de Tópicos Especiales II (UTP), dirigida por Diego Viña. Compara precios de supermercados de Panamá, muestra evolución histórica, calcula listas de compras y ahorro potencial.
 
+## Entorno oficial
+Usar exclusivamente ChatGPT para planificación y consultas, OpenAI Codex para las tareas de los agentes y Visual Studio Code como editor. Las siete skills se encuentran en `.agents/skills/`. Setup y DevOps comparten `setup-devops`, y QA y Reviewer/Seguridad comparten `qa-reviewer`.
+
+La configuración compartida de Codex está en `.codex/config.toml`. Usar GitHub MCP para Issues y PR, y MongoDB MCP solo para consultas de lectura. Configurar las variables de entorno según el README y verificar la conexión antes de declarar disponible un servidor.
+
 ## Reglas globales
 1. Documentación y commits en español; identificadores de código en inglés.
 2. Stack fijo: React 19, Vite, Tailwind CSS, Recharts; Bun, Hono, API REST; MongoDB con driver mongodb oficial (sin Mongoose); Docker Compose, Bun Test, Git/GitHub.

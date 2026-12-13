@@ -13,6 +13,6 @@ Estructura, Compose y guía de ejecución.
 Leer AGENTS.md. Trabajar con Issue y rama; registrar ai-log.
 No introducir servicios no solicitados; no versionar secretos.
 ## Checklist de calidad
-- [ ] Validar JSON, Compose, ramas y exclusión de .env.
+- [ ] Validar JSON, TOML, Compose, ramas y exclusión de .env.
 - [ ] Revisar diff y registrar resultado real de bun test.
 - [ ] Preparar PR para revisión humana, sin fusionarlo.

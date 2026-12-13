@@ -4,6 +4,11 @@ coverage/
 .env
 .env.*
 !.env.example
+.codex/*
+!/.codex/config.toml
+.vscode/
+*.code-workspace
+.envrc
 *.log
 .DS_Store
 Thumbs.db
