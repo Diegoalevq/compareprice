@@ -8,6 +8,14 @@ Una entrada por tarea. Registrar únicamente resultados comprobados y decisiones
 | 2026-12-12 | Setup | OpenAI Codex / modelo pendiente de confirmación humana | Migrar las siete skills, los servidores MCP y la guía de desarrollo al entorno de Codex (#1). | Siete skills de 18 líneas con YAML válido. TOML validado y ambos servidores habilitados al cargar la configuración directamente en la CLI. GitHub MCP para Issues y PR y MongoDB MCP para consultar colecciones en solo lectura. En la sesión de migración quedaron las conexiones sin verificar por ausencia de ambas variables en la sesión. Issue abierto confirmado con gh. bun test terminó con código 1 por ausencia de pruebas. | Diego decidió sustituir Cursor por ChatGPT + Codex + Visual Studio Code. | Pendientes al finalizar la migración. |
 | 2026-12-12 | Setup | OpenAI Codex / modelo pendiente de confirmación humana | Validar GitHub MCP y documentar las verificaciones del director en `feat/setup-codex` (#1). | Ambos MCP respondieron a consultas de lectura. El Issue #1 sigue abierto. La ejecución de `bun test` no encontró pruebas. | Diego confirmó el entorno. En ese momento quedaban pendientes la revisión y la aprobación. | Diego resolvió el conflicto del puerto 27017 y corrigió temporalmente la autenticación de GitHub. |
 | 2026-12-13 | Setup | OpenAI Codex / modelo exacto pendiente de confirmación humana | Corregir la documentación del Issue #1 tras la revisión técnica. | Se unificó la tabla y se confirmó que `bun.lock` está preparado en el área de staging de Git. | Diego revisó y aprobó la configuración técnica. Siguen pendientes la aprobación definitiva, el commit y la integración mediante Pull Request. | Diego confirmó ChatGPT / GPT-6.2 para la estructura inicial y solicitó revisar los modelos de Codex, el estado de `bun.lock` y el formato de la tabla. |
+| 2026-12-13 | Product Owner | OpenAI Codex | Definir alcance, reglas, backlog y aceptación del Issue #3 en `docs/specs-funcionales`. | Se actualizaron `specs/outcome.md`, `specs/business-rules.md`, `specs/acceptance-criteria.md` y esta bitácora, y se creó `specs/backlog.md`. Se documentaron 18 historias, 33 reglas y 57 criterios. | Diego fijó alcance, stack, módulos, fórmulas y fases. Solicitó dejar los cambios locales sin crear Issues funcionales ni PR. | Revisión y correcciones de Diego pendientes. |
+
+## Propuestas del Product Owner para el Issue #3
+
+- Registro con correo único y contraseña. Bloquear la eliminación de productos en listas y exigir confirmación para eliminar precios dependientes o sucursales en cascada.
+- Usar el día de Panamá, sumar cantidades repetidas y calcular el dashboard con el último precio de cada par dentro del rango. Para CSV, usar nombres exactos sin espacios exteriores y conservar la última fila válida por combinación.
+- Verificar las funciones de base mediante API en Sprint 1 e integrar las vistas en Sprint 2. Medir el minuto desde la apertura de una lista preparada. Estas propuestas, prioridades y estimaciones quedan pendientes de revisión.
+- `bun test` desde la raíz con Bun 1.3.11 terminó con código 1 y `No tests found!`. No se ejecutaron pruebas. Las metas de uso y QA siguen pendientes.
 
 ## Verificaciones e intervenciones del director en el Issue #1
 
@@ -26,3 +34,24 @@ Una entrada por tarea. Registrar únicamente resultados comprobados y decisiones
 - MongoDB local con puerto ligado a localhost y volumen persistente; Compose solo inicia MongoDB en esta fase. API y frontend todavía sin implementación.
 - MCP remoto oficial de GitHub por token de entorno y MCP MongoDB de solo lectura por npx. Ambas conexiones se verificaron durante el Issue #1.
 - Se añadió `package.json` en la raíz para los workspaces. Se generó `bun.lock` mediante `bun install` y se incluye en los cambios del Issue #1.
+
+## 2026-12-13 · Cierre de Setup (#1)
+
+GitHub MCP confirmó el cierre del Issue #1 y la integración del PR #2 en `develop`. Git confirmó el commit del agente `6dcff89` y el de integración `78bda71`. Según el director, Diego aprobó e integró los cambios y al cierre del Setup el directorio de trabajo estaba limpio y `develop` sincronizado.
+
+## 2026-12-13 · Product Owner · Auditoría funcional (#3)
+
+- **Herramienta.** OpenAI Codex. Diego y ChatGPT revisaron los cinco documentos y emitieron una evaluación técnica favorable con correcciones pendientes.
+- **Encargo y resultado.** Se ajustaron `business-rules.md`, `backlog.md` y `acceptance-criteria.md` y se actualizó esta bitácora. Se precisaron credenciales, nombres únicos, referencias CSV, borrado sin dependencias, exactitud al centavo, empates y series por producto y periodo.
+- **Decisión del director.** HU-10, HU-17 y HU-18 pasan a Must. Solo HU-08 queda como Should. Se mantienen 18 historias (17 Must y 1 Should), 33 reglas y 57 criterios, sin cambiar estimaciones ni milestones.
+- **Propuesta de revisión.** Conservar identificadores y ampliar escenarios. Distinguir mayúsculas en la coincidencia exacta del CSV y omitir esa distinción al validar unicidad. Quedan para Arquitectura las tecnologías de autenticación, hash, sesiones y representación monetaria.
+- **Validación.** `bun test` en la raíz (Bun 1.3.11) terminó con código 1 y `No tests found!`. No se ejecutaron pruebas. La meta de QA sigue en 15–20. Aprobación definitiva de Diego pendiente.
+
+## 2026-12-13 · Product Owner · Publicación del backlog (#3)
+
+- **Encargo y autorización.** Tras la auditoría y las correcciones, Diego autorizó publicar las 18 historias, enlazar sus dependencias y documentar la trazabilidad en `docs/specs-funcionales`. Se usó OpenAI Codex (GPT-6) con la skill `product-owner`.
+- **Comprobación previa.** GitHub MCP (`get_me`, `list_issues` y `search_issues`) confirmó el contexto y permitió descartar duplicados abiertos y cerrados. Solo existían #1 cerrado y #3 abierto. Se validaron 18 historias, 33 reglas, 57 criterios y 23 dependencias directas válidas sin ciclos.
+- **Configuración en GitHub.** MCP no ofrecía creación de etiquetas ni gestión de milestones. El entorno restringido bloqueó la primera consulta de red. Con acceso autorizado, GitHub CLI permitió consultar y crear 12 etiquetas (`gh label list` y `gh label create`) y 3 milestones sin vencimiento (`gh api`, GET y POST). Se reutilizaron 0 etiquetas y 0 milestones. Se comprobaron nombres, colores y descripciones según correspondía.
+- **Publicación y verificación.** Con GitHub MCP (`issue_write` e `issue_read`) se crearon 18 Issues (#4–#21), se reutilizaron 0 y se actualizaron las dependencias de 17 historias con los números reales. HU-01 no tiene dependencias. Se cotejaron títulos, cuerpos completos, cinco etiquetas por historia, milestones y tabla de trazabilidad. La consulta final confirmó 18 historias únicas abiertas y #3 abierto. Hay 17 Must y una Should (HU-08). Los sprints 1, 2 y 3 tienen respectivamente 9, 9 y 0 historias. Ninguna se considera implementada.
+- **Verificación local.** Solo se amplían `specs/backlog.md` y `specs/ai-log.md`. Los cambios previos en outcome, reglas y criterios conservan sus hashes. `git diff --check` terminó con código 0 y avisos de LF a CRLF. `bun test` en la raíz con Bun 1.3.11 terminó con código 1 y `No tests found!`. Se ejecutaron cero pruebas.
+- **Revisión humana.** Quedan pendientes la revisión y posibles correcciones de Diego, la preparación de cambios, el commit, el push, el Pull Request y la aprobación e integración definitivas por el director.
