@@ -17,15 +17,32 @@ Set-Location compareprice
 
 Inicia Docker Desktop, comprueba la rama y prepara los workspaces de backend y frontend.
 
+Si vienes del modo standalone, comprueba las bases y respalda el volumen antes de actualizar. Si hay datos de aplicación, espera a tener un respaldo verificado y autorización del director antes de ejecutar `up`.
+
 ```powershell
 git status -sb
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 bun install
-docker compose up -d
+docker compose up -d --wait mongodb
 docker compose ps
 ```
 
-Compose inicia únicamente MongoDB 7 en `127.0.0.1:27017`. Para detenerlo y conservar los datos, ejecuta `docker compose down`. Se generó `bun.lock` mediante `bun install` y se incluye en los cambios del Issue #1. Los scripts `bun run dev` estarán disponibles cuando cada equipo implemente su aplicación.
+## MongoDB 7 local
+
+Compose inicia únicamente el servicio `mongodb`.
+
+El arranque espera un ping e inicializa `rs0` solo ante `NotYetInitialized`. En reinicios verifica la configuración existente sin modificarla. El alias interno `mongo` identifica al único miembro. El estado `healthy` indica que ya hay un primario escribible. Un nodo permite transacciones, pero carece de redundancia.
+
+```powershell
+docker compose exec mongodb mongosh --quiet --eval 'const h=db.hello(); print(h.setName, h.isWritablePrimary, h.me)'
+```
+
+El resultado esperado es `rs0 true mongo:27017`. Si falla, consulta `docker compose logs --tail 100 mongodb` y revisa `rs.conf()` desde mongosh. Evita reinicializar o forzar la configuración.
+
+- **Windows** publica solo `127.0.0.1:27017`. Si ya tienes un `.env`, actualiza únicamente `MONGODB_URI` a `mongodb://127.0.0.1:27017/compareprice?replicaSet=rs0&directConnection=true`. La conexión directa evita resolver el alias interno desde Windows.
+- **Futuro backend en Compose** usará `mongodb://mongo:27017/compareprice?replicaSet=rs0`.
+- **Reinicio** con `docker compose restart mongodb`. Espera a que `docker compose ps` muestre `healthy`. Para detener y volver a iniciar, usa `docker compose down` y luego `docker compose up -d --wait mongodb` desde el mismo proyecto. Conserva `mongo_data` en `/data/db`.
+- **Puerto ocupado**. Comprueba `docker compose ps` y ejecuta `Get-NetTCPConnection -LocalPort 27017 -State Listen | Select-Object LocalAddress, OwningProcess`. Identifica el proceso con `Get-Process -Id <PID>`. Si es otro servicio, puedes cambiar la publicación local a `127.0.0.1:27018:27017` y usar 27018 en las dos URI de Windows (aplicación y MCP). Mantén el puerto interno 27017.
 
 ## Abrir el proyecto con Codex
 
@@ -35,7 +52,7 @@ Usa ChatGPT para planificar y Codex en Visual Studio Code para trabajar en el re
 2. Define la URI de la instancia local de Compose y comprueba la presencia de ambas variables sin mostrar sus valores. El archivo `.env` de la aplicación no configura el proceso de Codex.
 
 ```powershell
-$env:MDB_MCP_CONNECTION_STRING = 'mongodb://127.0.0.1:27017/compareprice'
+$env:MDB_MCP_CONNECTION_STRING = 'mongodb://127.0.0.1:27017/compareprice?replicaSet=rs0&directConnection=true'
 Test-Path Env:GITHUB_TOKEN
 Test-Path Env:MDB_MCP_CONNECTION_STRING
 cmd.exe /d /c npx --version
@@ -52,7 +69,7 @@ La [configuración de Codex](https://developers.openai.com/codex/mcp/) habilita 
 | Servidor | Funcionamiento | Solicitud de verificación en Codex |
 |---|---|---|
 | [GitHub](https://github.com/github/github-mcp-server) | HTTP con autenticación Bearer mediante `GITHUB_TOKEN` para Issues y PR. | Usa el MCP github para leer el título y estado del Issue #1 de Diegoalevq/compareprice. |
-| [MongoDB](https://github.com/mongodb-js/mongodb-mcp-server) | Codex pasa `MDB_MCP_CONNECTION_STRING` a npx por entorno. `cmd.exe /d /c` permite ejecutar npx desde Windows. `--readOnly` limita las operaciones. | Usa el MCP mongodb para listar las bases de datos con `list_databases`. |
+| [MongoDB](https://github.com/mongodb-js/mongodb-mcp-server) | Codex pasa `MDB_MCP_CONNECTION_STRING` a npx por entorno. `cmd.exe /d /c` permite ejecutar npx desde Windows. `--readOnly` limita las operaciones. | Usa el MCP mongodb para listar las bases con `list_databases` y `connectionId` igual a `preconfigured`. |
 
 El 12 de diciembre de 2026 se verificaron ambos servidores. GitHub MCP permitió consultar el repositorio privado y el Issue #1. MongoDB MCP devolvió `admin`, `config` y `local`. La base `compareprice` aún no tenía datos y no aparecía en la lista.
 
