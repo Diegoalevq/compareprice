@@ -8,10 +8,15 @@ function lengthBetween(min: number, max: number) {
   };
 }
 
-export const registerSchema = z.strictObject({
-  name: z.string().trim().refine(lengthBetween(1, 120)).regex(/^\P{Cc}+$/u).optional(),
+export const loginSchema = z.strictObject({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  password: z.string().refine(lengthBetween(1, 128)),
+});
+
+export const registerSchema = loginSchema.extend({
+  name: z.string().trim().refine(lengthBetween(1, 120)).regex(/^\P{Cc}+$/u).optional(),
   password: z.string().refine(lengthBetween(8, 128)),
 });
 
+export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;

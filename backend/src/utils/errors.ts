@@ -2,6 +2,7 @@ import type { Context } from "hono";
 
 const errors = {
   INVALID_INPUT: [400, "Entrada inválida"],
+  INVALID_CREDENTIALS: [401, "Credenciales incorrectas"],
   ORIGIN_DENIED: [403, "Origen no permitido"],
   NOT_FOUND: [404, "Recurso no encontrado"],
   METHOD_NOT_ALLOWED: [405, "Método no permitido"],
