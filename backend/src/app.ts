@@ -9,6 +9,7 @@ import { rateLimit, type Environment } from "./middleware/limits";
 import { loginRoute, meRoute, registerRoute } from "./routes/auth";
 import { categoryRoutes, productRoutes } from "./routes/catalog";
 import { storeRoutes } from "./routes/stores";
+import { priceRoutes } from "./routes/prices";
 import type { JwtConfig } from "./utils/jwt";
 import { healthRoute } from "./routes/health";
 import { AppError, errorResponse } from "./utils/errors";
@@ -42,5 +43,6 @@ export function createApp({ db, corsOrigin, jwt, now = () => new Date() }: Depen
   app.route("/api/categories", categoryRoutes(db, auth));
   app.route("/api/products", productRoutes(db, auth));
   app.route("/api/stores", storeRoutes(db, auth));
+  app.route("/api/prices", priceRoutes(db, auth, now));
   return app;
 }

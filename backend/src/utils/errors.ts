@@ -2,6 +2,7 @@ import type { Context } from "hono";
 
 const errors = {
   INVALID_INPUT: [400, "Entrada inválida"],
+  INVALID_RANGE: [400, "Intervalo de fechas invertido"],
   AMBIGUOUS_NAME: [400, "Nombre incompleto o incompatible con la marca o presentación"],
   INVALID_CREDENTIALS: [401, "Credenciales incorrectas"],
   UNAUTHORIZED: [401, "Sesión ausente, inválida o expirada"],
