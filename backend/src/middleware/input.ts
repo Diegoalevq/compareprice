@@ -18,6 +18,13 @@ export const noQuery: MiddlewareHandler = async (c, next) => {
   await next();
 };
 
+export const noBody: MiddlewareHandler = async (c, next) => {
+  if (c.req.raw.body || Number(c.req.header("Content-Length")) > 0 || c.req.header("Transfer-Encoding")) {
+    throw new AppError("INVALID_INPUT");
+  }
+  await next();
+};
+
 export async function readJson(request: Request): Promise<unknown> {
   if (Number(request.headers.get("Content-Length")) > maxJsonBytes) {
     throw new AppError("TOO_LARGE");

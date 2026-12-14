@@ -1,6 +1,15 @@
-import { MongoServerError } from "mongodb";
+import { MongoServerError, type ObjectId } from "mongodb";
 import { AppError } from "../utils/errors";
 import type { Collections, User } from "./collections";
+
+export type PublicUser = Pick<User, "_id" | "name" | "email" | "role" | "createdAt">;
+
+export function findPublicUserById(users: Collections["users"], id: ObjectId) {
+  return users.findOne<PublicUser>(
+    { _id: id },
+    { projection: { _id: 1, name: 1, email: 1, role: 1, createdAt: 1 } },
+  );
+}
 
 export function findUserByEmail(users: Collections["users"], email: string) {
   return users.findOne({ email });

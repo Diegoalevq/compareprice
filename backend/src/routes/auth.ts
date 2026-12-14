@@ -1,12 +1,14 @@
 import type { Handler } from "hono";
-import type { Collections, User } from "../db/collections";
+import type { Collections } from "../db/collections";
+import type { PublicUser } from "../db/users";
+import type { AuthEnvironment } from "../middleware/auth";
 import { readJson } from "../middleware/input";
 import { loginSchema, registerSchema } from "../schemas/auth";
 import { login, register } from "../services/auth";
 import type { JwtConfig } from "../utils/jwt";
 import { AppError } from "../utils/errors";
 
-function serializeUser(user: User) {
+function serializeUser(user: PublicUser) {
   return {
     id: user._id.toHexString(),
     name: user.name,
@@ -15,6 +17,8 @@ function serializeUser(user: User) {
     createdAt: user.createdAt.toISOString(),
   };
 }
+
+export const meRoute: Handler<AuthEnvironment> = (c) => c.json(serializeUser(c.get("user")));
 
 export function loginRoute(users: Collections["users"], now: () => Date, jwt: JwtConfig): Handler {
   return async (c) => {
