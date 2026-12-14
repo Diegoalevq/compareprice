@@ -5,5 +5,11 @@
   "workspaces": [
     "backend",
     "frontend"
-  ]
+  ],
+  "scripts": {
+    "typecheck": "bun run --cwd backend typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
 }

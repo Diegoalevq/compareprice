@@ -103,3 +103,73 @@ Diego integró el PR #24 en `develop` y el Issue #23 quedó cerrado. Commit del 
 - **Transacciones.** En `cp_devops25_0c74622b180d454c8bcdd4cf3a01803b` se confirmó una inserción en cada colección (`left`, `right`). Fuera de sesión se leyó un documento por colección con valor 1. Otra transacción verificó ambos valores en 2 y se abortó. La lectura externa coincidió exactamente con ambos documentos originales. Se cerraron sesiones y cliente. Tras validar nombre, colecciones e identificadores, se eliminó exclusivamente la base temporal y se comprobó su ausencia.
 - **MCP.** Se conservó `--readOnly`. Tras indicar el `connectionId` requerido, `list_databases` devolvió solo las tres bases del sistema tanto en `preconfigured` como con la URI nueva. Se cerró la conexión adicional. Se mantuvieron intactos el entorno personal y `.env`.
 - **Revisión.** `bun test` dio código 1, `No tests found!`, cero pruebas ejecutadas. Las verificaciones técnicas son independientes de las 15–20 pruebas de QA pendientes. `git diff --check` dio 0 con avisos de finales de línea. `git status --short` mostró solo los cuatro archivos autorizados sin staging y `git branch --show-current` confirmó la rama indicada. Sin commit, push ni PR. Aprobación definitiva pendiente de Diego.
+
+## 2026-12-13 · Cierre de DevOps preparatorio (#25)
+
+GitHub MCP confirmó el [Issue #25](https://github.com/Diegoalevq/compareprice/issues/25) cerrado y el [PR #26](https://github.com/Diegoalevq/compareprice/pull/26) integrado en `develop`. Git identificó la integración `843714095378c70faadc9af707d8cc0008191888` con el commit de DevOps `b5f6a89` como segundo padre. La rama de Backend parte de esa integración. Antes de implementar, Compose informó `healthy`, el driver confirmó el primario escribible de `rs0` en `mongo:27017` y MongoDB MCP respondió en modo de lectura.
+
+## 2026-12-13 · Backend · Infraestructura inicial y HU-01 (#4)
+
+- **Encargo y herramientas**. OpenAI Codex (GPT-6), skill `backend`, GitHub MCP, MongoDB MCP, PowerShell, Git, Docker Compose, Bun 1.3.11 y curl.exe. Implementar únicamente salud y registro público en `feat/backend-register`. GitHub MCP confirmó abierto el [Issue #4](https://github.com/Diegoalevq/compareprice/issues/4). Se comprobaron BR-01, la persistencia de BR-02 y AC-HU-01-01 a AC-HU-01-03.
+- **Archivos**. Se actualizaron `.env.example`, `package.json`, `backend/package.json`, `bun.lock` y esta bitácora. Se crearon `backend/tsconfig.json` y, en `backend/src/`, `index.ts`, `app.ts`, `db/{collections,indexes,mongo,users}.ts`, `middleware/{cors,input,limits}.ts`, `routes/{auth,health}.ts`, `schemas/{environment,register}.ts`, `services/auth.ts` y `utils/errors.ts`.
+- **Dependencias**. Bun añadió TypeScript 5.9.3 de desarrollo en raíz y Zod 4.6.7 en Backend. Se conservaron Hono 4.13.26, mongodb 6.22.0 y @types/bun 1.4.5. `bun install --frozen-lockfile` comprobó 140 instalaciones sin cambios.
+- **Implementación**. Cliente único, seis colecciones tipadas y diez índices de aplicación más los seis `_id_`. Arranque condicionado a la configuración, al primario y a los índices. Salud vuelve a comprobarlos en cada petición. Hono admite base y reloj inyectados. Ventanas fijas alineadas al minuto por IP del socket, sin confiar en cabeceras reenviadas. CORS, límites de bytes durante lectura, validación estricta y errores JSON públicos. Alta atómica de consumer, sin sesión. Se deja el hash ficticio de verificación para el login de HU-02.
+- **Validación local**. Se rechazaron 33 configuraciones inválidas y se aceptaron las dos URI previstas con las demás variables válidas. Sin entorno, el inicio terminó con código 1 e indicó solo los nombres de las variables. `bun run typecheck` desde la raíz dio 0. `bun test` desde la raíz dio 1 con `No tests found!` y cero pruebas ejecutadas. Las comprobaciones puntuales con HTTP y `app.request` son independientes de la suite de QA.
+- **HTTP**. GET health dio 200 con el cuerpo exacto, 503 sin índices o al desconectar el cliente y 200 al reconectar. El registro dio 201 con correo normalizado y 201 con nombre omitido convertido en null. Duplicado con espacios y mayúsculas dio 409. Dos altas simultáneas del mismo correo dieron 201 y 409. Correo inválido, siete puntos de código, role admin o consumer, clave extra, JSON incorrecto, consulta repetida, nombre inválido, tipo de contenido incorrecto y UTF-8 inválido dieron 400. Origen ajeno dio 403, ruta desconocida 404 y método incorrecto 405 con Allow. Preflight permitido dio 204. Un fallo de escritura con cliente desconectado dio 500 genérico.
+- **Límites y persistencia**. Se aceptaron 8 y 128 puntos de código de contraseña y se rechazaron 129. El exceso de 2 MiB dio 413 con y sin longitud declarada. El intento de registro 11 y la solicitud global 301 dieron 429 con Retry-After. Salud y preflight quedaron excluidos. Se comprobaron los cinco campos públicos, la fecha BSON, ausencia de clave en claro y Argon2id con 65536 KiB, dos iteraciones, paralelismo uno y sales distintas. `Bun.password.verify` validó la entrada original con espacios y Unicode. Sin valores sensibles en respuestas ni informes.
+- **Incidencias y correcciones**. Docker y la instalación de Bun requirieron acceso fuera del entorno restringido. Se usó entrada estándar para evitar pérdida de comillas en PowerShell. Se corrigió la inferencia de TypeScript de los índices con el tipo del driver y se emitieron errores mediante el contexto de Hono para conservar cabeceras. Tras abortar un cuerpo fragmentado excesivo se indica `Connection: close`. Al reutilizar inmediatamente el socket con fetch de Bun 1.3.11 se observó un 400 vacío en la solicitud siguiente. La secuencia 413 y 400 con ambos errores JSON se verificó con curl.exe y con fetch sin reutilizar esa conexión. Queda esa limitación de transporte para QA.
+- **Aislamiento y revisión**. Se usaron bases nuevas `cp_hu01_` con sufijo aleatorio. Se comprobaron su identidad y contenido antes de retirarlas. MongoDB MCP confirmó al final únicamente `admin`, `config` y `local`. MongoDB quedó activo. Se revisaron el diff y los archivos nuevos. `git diff --check` dio 0 con avisos de finales de línea. `git status --short` mostró solo archivos autorizados sin staging. Sin cambios al entorno personal, frontend, Compose, MCP, contratos ni Issues.
+- **Decisión humana**. Revisión, aprobación y posibles correcciones de Diego pendientes. No se hizo commit, push ni PR. El futuro PR irá a `develop`. La suite de 15–20 pruebas corresponde a QA. HU-02 y HU-03 siguen pendientes de autorización.
+
+<details>
+<summary>Comprobación manual reproducible de HU-01 en PowerShell</summary>
+
+Desde la raíz, con MongoDB local saludable y dependencias instaladas, este comando usa `app.request` sin leer la configuración de la aplicación para escoger la base. Se verificaron 200, 201, 409 y la ausencia final de la base temporal.
+
+```powershell
+Push-Location backend
+@'
+import { MongoClient } from "mongodb";
+import { collections } from "./src/db/collections";
+import { createIndexes } from "./src/db/indexes";
+import { createApp } from "./src/app";
+
+const id = crypto.randomUUID().replaceAll("-", "");
+const name = "cp_hu01_" + id;
+const email = id + "@example.com";
+const client = new MongoClient("mongodb://127.0.0.1:27017/" + name + "?replicaSet=rs0&directConnection=true");
+const db = client.db();
+const exists = async () => (await db.admin().listDatabases({ nameOnly: true })).databases.some(d => d.name === name);
+try {
+  if (db.databaseName !== name || await exists()) throw Error("Base inesperada");
+  const tables = collections(db);
+  try {
+    await createIndexes(tables);
+    const app = createApp({ db, corsOrigin: "http://localhost:5173" });
+    console.log("health", (await app.request("/api/health")).status);
+    const body = JSON.stringify({ email, password: crypto.randomUUID() });
+    for (let i = 0; i < 2; i++) {
+      const r = await app.request("/api/auth/register", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body
+      });
+      console.log("registro", r.status);
+    }
+  } finally {
+    const names = await db.listCollections({}, { nameOnly: true }).toArray();
+    for (const { name: key } of names) {
+      const filter = key === "users" ? { email: { $ne: email } } : {};
+      if (!Object.hasOwn(tables, key) || await db.collection(key).countDocuments(filter)) {
+        throw Error("Contenido inesperado. Revisar " + name);
+      }
+    }
+    if (/^cp_hu01_[0-9a-f]{32}$/.test(name) && db.databaseName === name) await db.dropDatabase();
+    console.log("base temporal ausente", !await exists());
+  }
+} finally {
+  await client.close();
+}
+'@ | bun -
+Pop-Location
+```
+
+</details>
