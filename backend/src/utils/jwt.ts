@@ -1,5 +1,6 @@
 import { sign, verify } from "hono/jwt";
 import { z } from "zod";
+import { idSchema } from "../schemas/common";
 import { AppError } from "./errors";
 
 export interface JwtConfig {
@@ -13,7 +14,7 @@ export function issueToken(sub: string, now: Date, jwt: JwtConfig) {
 }
 
 const claimsSchema = z.strictObject({
-  sub: z.string().regex(/^[0-9a-f]{24}$/),
+  sub: idSchema,
   iat: z.int(),
   exp: z.int(),
 });

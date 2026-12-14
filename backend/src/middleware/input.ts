@@ -3,10 +3,10 @@ import { AppError } from "../utils/errors";
 
 const maxJsonBytes = 2 * 1024 * 1024;
 
-export function requireMethod(method: string): MiddlewareHandler {
+export function requireMethod(...methods: string[]): MiddlewareHandler {
   return async (c, next) => {
-    if (c.req.method !== method) {
-      c.header("Allow", method);
+    if (!methods.includes(c.req.method)) {
+      c.header("Allow", methods.join(", "));
       throw new AppError("METHOD_NOT_ALLOWED");
     }
     await next();
