@@ -6,6 +6,8 @@ import { priceInput, priceQuery, priceUpdate } from "../schemas/prices";
 import { priceService, serializePrice } from "../services/prices";
 import { AppError } from "../utils/errors";
 import { catalogId } from "./catalog";
+import { readCsvFile } from "../middleware/multipart";
+import { importPrices } from "../services/csv";
 
 export function priceRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>, now: () => Date) {
   const routes = new Hono<AuthEnvironment>();
@@ -24,6 +26,11 @@ export function priceRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>, no
     if (!input.success) throw new AppError("INVALID_INPUT");
     const { price, inserted } = await prices.save(input.data);
     return c.json(serializePrice(price), inserted ? 201 : 200);
+  });
+
+  routes.all("/import", requireMethod("POST"), auth, admin, noQuery, async (c) => {
+    const file = await readCsvFile(c.req.raw);
+    return c.json(await importPrices(db, file, now));
   });
 
   routes.all("/:id", requireMethod("PUT", "DELETE"), auth, admin);

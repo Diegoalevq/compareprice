@@ -23,11 +23,27 @@ export function priceRepository({ products, stores, prices }: Collections) {
     return price;
   }
 
-  async function touchParents({ productId, storeId }: Pick<Price, "productId" | "storeId">, session: ClientSession) {
+  async function references(session: ClientSession) {
+    type Reference = { _id: ObjectId; name: string };
+    const options = { session, projection: { _id: 1, name: 1 } };
+    const productNames = await products.find<Reference>({}, options).toArray();
+    const storeNames = await stores.find<Reference>({}, options).toArray();
+    return { productNames, storeNames };
+  }
+
+  async function touchProduct(productId: ObjectId, session: ClientSession) {
     const product = await products.updateOne({ _id: productId }, { $set: { revision: new ObjectId() } }, { session });
     if (!product.matchedCount) throw new AppError("NOT_FOUND");
+  }
+
+  async function touchStore(storeId: ObjectId, session: ClientSession) {
     const store = await stores.updateOne({ _id: storeId }, { $set: { revision: new ObjectId() } }, { session });
     if (!store.matchedCount) throw new AppError("NOT_FOUND");
+  }
+
+  async function touchParents({ productId, storeId }: Pick<Price, "productId" | "storeId">, session: ClientSession) {
+    await touchProduct(productId, session);
+    await touchStore(storeId, session);
   }
 
   async function upsert({ priceCents, ...key }: Omit<Price, "_id">, session: ClientSession) {
@@ -50,5 +66,5 @@ export function priceRepository({ products, stores, prices }: Collections) {
     if (!result.deletedCount) throw new AppError("WRITE_CONFLICT");
   }
 
-  return { list, get, touchParents, upsert, update, remove };
+  return { list, get, references, touchProduct, touchStore, touchParents, upsert, update, remove };
 }

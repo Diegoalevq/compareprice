@@ -540,3 +540,141 @@ Diff incremental de transaction.ts entre los blobs `c36aed7` y `f38337e` con cer
 -        retriedCollision = true;
 +        collision = "pending";
 ```
+
+## 2026-12-14 · Cierre Backend HU-09 (#12)
+
+GitHub MCP confirmó la integración del [PR #35](https://github.com/Diegoalevq/compareprice/pull/35) en develop. Git confirmó que el commit del agente `f473ae9248aaf9dd3f4ef79739fa00972474094e` es el segundo padre de `7f937b2d9d900ad5af73347099a18eebbb5831e3`, coincidente con develop remoto y la base de HU-10.
+
+## 2026-12-14 · Backend · Importación CSV (#13)
+
+- **Encargo.** Implementar exclusivamente POST /api/prices/import en `feat/backend-csv-import` para el [Issue #13](https://github.com/Diegoalevq/compareprice/issues/13). BR-03, BR-04, BR-06, BR-08, BR-11 a BR-13 y BR-29 a BR-33. Backend, OpenAI Codex (GPT-6), skill backend, GitHub MCP, MongoDB MCP de lectura, Git, PowerShell, Bun, Hono y MongoDB rs0.
+- **Ruta y límites.** La ruta estática precede a /:id. Se exige POST, autenticación, rol admin y ausencia de consulta antes de abrir el lector. La ventana fija de 60 segundos por IP directa admite cinco intentos de importación, incluidos los rechazados. Se mantienen 300 solicitudes generales y diez de registro/login. Se comprobaron la quinta importación, la sexta con 429 y Retry-After, reinicio, independencia de IPv4 e IPv6, cabeceras de IP ignoradas, health y preflight exentos. GET, PUT, DELETE y PATCH de importación dieron 405 con Allow POST. Los cuatro endpoints manuales conservaron su comportamiento.
+- **Entrada.** Lectura en memoria con comprobación de Content-Length y del tamaño real de cada bloque hasta 1100 KiB. Se cancela al exceder el límite. Se exige una sola parte de archivo file, delimitada y con nombre de archivo, de hasta 1 MiB. Se comprueba el contenido con UTF-8 fatal, BOM inicial opcional y encabezado exacto. LF y CRLF, máximo 1000 filas físicas, incluidas las vacías, sin crear fila por el terminador final. INVALID_CSV identifica errores de archivo y TOO_LARGE los excesos. El lector JSON se conserva intacto.
+- **Funciones puras.** parseCsv, parseRow, parseCents y evaluateRows en utils/csv.ts. Comillas de campo completo, comas literales y comillas dobles escapadas. Una fila defectuosa no consume la siguiente. Se valida primero la estructura, luego producto y tienda por igualdad exacta tras trim en ambos lados, distinguiendo mayúsculas y tildes. Los mapas distinguen referencias desconocidas y ambiguas. Siguen importe, fecha gregoriana y fecha futura. Cada rechazo incluye solo fila y motivo, en orden desde la fila 2. Los totales se derivan de las filas, aceptaciones y errores del intento.
+- **Importes y fechas.** Tras validar el texto USD se concatenan las cifras con la fracción completada a dos posiciones. Se eliminan ceros iniciales y se descartan más de nueve cifras significativas antes de BigInt. Se comprueba el intervalo 1 a 100000000 antes de convertir a number y reutilizar priceCents. Persistencia BSON int verificada. Se reutiliza day. businessDay captura una vez el día en America/Panama antes de runTransaction.
+- **Persistencia.** Lectura secuencial de id y nombre de productos y tiendas en la misma instantánea. Se reconstruyen referencias, aceptaciones y rechazos en cada intento. Se renueva una vez cada producto y después cada tienda de filas válidas, por id ascendente en cada grupo. Upserts de priceRepository en orden de archivo. Solo se devuelve el informe del intento confirmado. Sin escrituras si todas las filas se rechazan. Se conservan runTransaction e isPriceCollision, sin cambios en transaction.ts, índices ni colecciones.
+
+### Criterios de aceptación Backend
+
+| Criterio | Resultado comprobado |
+|---|---|
+| AC-HU-10-01 | Cuatro procesadas, dos aceptadas. Arroz Sol 1 kg y Mercado Sur con espacios exteriores en fila 2, Pan en fila 5. Fila 3 UNKNOWN_PRODUCT y fila 4 INVALID_PRICE. |
+| AC-HU-10-02 | Para la misma clave, 2.00, 2.50 y -1 dieron tres procesadas, dos aceptadas y un INVALID_PRICE en fila 4. Quedaron 250 centavos, el id original y el histórico anterior. |
+| AC-HU-10-03 | Sin columna fecha se obtuvo 400 antes de escribir. Otro archivo dio 200 con cinco rechazos en las filas 2 a 6, UNKNOWN_STORE, FUTURE_DATE, INVALID_DATE, AMBIGUOUS_PRODUCT y UNKNOWN_PRODUCT. También se verificó AMBIGUOUS_STORE. Se simularon nombres heredados coincidentes con claves internas distintas en la base aislada sin alterar índices. Sin altas ni mutaciones. |
+| AC-HU-10-04 | Consumer con archivo válido obtuvo 403 y visitante 401. Se instrumentaron las aperturas del lector y las consultas de precios. Ambas quedaron en cero durante los rechazos. |
+
+### Evidencia y recuperación de la sesión
+
+Al retomar el trabajo se revisaron la rama, el diff y los tres archivos nuevos. No quedaron procesos Bun ni bases de prueba. Se conservaron los siete archivos de implementación. Antes de la interrupción se verificaron 498 respuestas HTTP en cinco series. La primera serie de formato de 51 respuestas precedía a la sustitución del lector multipart. Se reemplaza en el recuento por la serie ampliada de 61 sobre el lector final. Tras la reanudación se verificaron 79 respuestas HTTP, incluidas 18 de concurrencia adicional.
+
+| Serie computada | Respuestas HTTP | Momento |
+|---|---:|---|
+| Aceptación, autorización y compatibilidad manual | 29 | Recuperada |
+| Límites por IP, chunked y regresiones de límites generales y de autenticación | 343 | Recuperada |
+| Carreras con POST manual, otra importación y bajas de producto y tienda | 56 | Recuperada |
+| Orden de escrituras, colisiones y rollback | 19 | Recuperada |
+| Formato, multipart, tamaños y filas | 61 | Reanudación |
+| Dos claves compartidas en orden inverso y rollback con varios padres | 18 | Reanudación |
+| **Total sin duplicar la serie sustituida** | **526** | Incluye preparación y regresiones |
+
+- **Límites.** Se probaron archivo de 1 MiB y multipart de 1100 KiB exactos y con un byte de exceso, lectura chunked correcta y corte del envío excesivo sin esperar el terminador. Se aceptaron 1000 filas válidas para una clave con 1000 upserts y dos renovaciones. Con 1001 se obtuvo 413 sin cambios. Se verificaron UTF-8 inválido, encabezado, campos adicionales, archivos repetidos, textos, boundary inválido, MIME de solicitud incorrecto, BOM, saltos, filas vacías, comillas y recuperación de línea.
+- **Concurrencia real.** Se sincronizaron solicitudes HTTP pausando en memoria una primera escritura de producto. Se verificaron ambos órdenes de importación frente a POST manual, otra importación y cascadas confirmadas de producto y tienda. Si ganó la baja se releyeron referencias, se rechazó la fila afectada y se conservó otra válida. Si ganó el CSV se obtuvo 409 CONFIRM_REQUIRED con impacto y revisión actuales. No se detectaron precios huérfanos. Al reanudar se comprobaron también dos lotes con dos claves compartidas en órdenes inversos, con ambos desenlaces, ids estables e importes del último lote confirmado.
+- **Fallos inducidos.** Se monitorizaron sesión, snapshot, majority, renovaciones y orden de upserts. Una inserción duplicada inducida dentro de la sesión provocó 11000 real del índice compuesto. Una colisión permitió recuperar el intento sin duplicar contadores ni errores y con una sola captura del día pese al cruce simulado de medianoche. Dos colisiones dieron 409 WRITE_CONFLICT. Un fallo tras el tercer upsert produjo 500 sin informe de éxito. Las instantáneas antes y después del aborto coincidieron, también con dos productos y dos tiendas. No se simuló otro commit incierto en HU-10 porque el componente transaccional auditado se mantuvo intacto.
+- **Comprobaciones directas nuevas.** 52 satisfactorias fuera de HTTP. Se verificaron 19 conversiones monetarias, incluidas cadenas de 999999 dígitos, 21 casos de campos y comillas, seis de archivo, referencias e informe y seis aserciones de lectura limitada con Content-Length insuficiente o excesivo y cancelación.
+- **Incidencias.** Bun aceptaba cabeceras de parte mal formadas o repetidas y datos tras el cierre. Se sustituyó la interpretación nativa por validación acotada de una sola parte. Se comprobaron cabeceras y parámetros duplicados, controles, cierre truncado y separadores adicionales. En el comprobador temporal se instrumentó getReader porque el getter body no se podía redefinir. Al obtener la misma IP en dos intentos IPv4 se verificó separación con 127.0.0.1 y ::1 sobre la misma aplicación. Los relojes, pausas y fallos inducidos se limitaron al proceso temporal.
+- **Validación.** Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!`, cero pruebas automatizadas ejecutadas. Git status --short mostró tres archivos nuevos y cinco modificados, sin staging. Se verificó la identidad de las bases temporales antes de retirarlas. MongoDB MCP mostró solo admin, config y local. Sin cambios en contratos, frontend ni dependencias.
+- **Pendientes.** Revisión y aprobación de Diego, Frontend y suite formal de QA. La comprobación local usa un replica set de un primario y un contador por proceso. Sin commit, push, PR, cambios de Issues ni avance a HU-11.
+
+### Reproducción parcial en PowerShell
+
+Desde la raíz con API aislada, producto Arroz Sol 1 kg y supermercado Mercado Sur preparados. Configurar en privado la URL completa de importación en IMPORT_URL y la autorización de prueba en ADMIN_TOKEN. El ejemplo escribe los precios de prueba y conserva el último importe válido de 250 centavos. No crea archivos.
+
+```powershell
+Push-Location backend
+try { bun run typecheck } finally { Pop-Location }
+bun test
+git diff --check
+git status --short
+
+Add-Type -AssemblyName System.Net.Http
+$csv = @'
+producto,supermercado,precio,fecha
+ Arroz Sol 1 kg , Mercado Sur ,2.00,2020-12-31
+Arroz Sol 1 kg,Mercado Sur,2.50,2020-12-31
+Arroz Sol 1 kg,Mercado Sur,-1,2020-12-31
+'@
+$client = [System.Net.Http.HttpClient]::new()
+$form = [System.Net.Http.MultipartFormDataContent]::new()
+try {
+    $client.DefaultRequestHeaders.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $env:ADMIN_TOKEN)
+    $file = [System.Net.Http.ByteArrayContent]::new([Text.Encoding]::UTF8.GetBytes($csv))
+    $form.Add($file, 'file', 'precios.csv')
+    $response = $client.PostAsync($env:IMPORT_URL, $form).GetAwaiter().GetResult()
+    [int]$response.StatusCode
+    $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+} finally {
+    $form.Dispose()
+    $client.Dispose()
+}
+```
+
+### 2026-12-14 · Auditoría puntual del lector multipart de HU-10 (#13)
+
+- **Encargo.** Backend, OpenAI Codex (GPT-6), skill backend, GitHub MCP, MongoDB MCP de lectura, Bun, curl y PowerShell. Tras la evaluación estática favorable de ChatGPT, comprobar exclusivamente el lector de multipart/form-data en feat/backend-csv-import.
+- **Reglas.** [RFC 7578, apartados 4 y 8](https://www.rfc-editor.org/rfc/rfc7578.html#section-4) exige boundary y registra cero parámetros opcionales para este tipo. [RFC 9110, 5.6.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.6) permite espacio horizontal alrededor del punto y coma y no alrededor del signo igual de parámetros HTTP. Se conserva el perfil de un solo boundary, sin parámetros adicionales en Content-Type. La parte requiere Content-Disposition form-data, nombre file y filename no vacío para distinguirla de texto. No se interpreta la ruta ni se usa el nombre para escribir en disco.
+- **Defectos reproducidos.** El lector rechazaba espacios o tabulaciones de transporte después de los delimitadores y no decodificaba pares escapados en valores entrecomillados. Además aceptaba como datos una línea iniciada por el marcador completo seguido de letras. Según [RFC 2046, 5.1.1](https://www.rfc-editor.org/rfc/rfc2046.html#section-5.1.1), ese prefijo está reservado al inicio de línea y el receptor debe tolerar relleno horizontal. Se corrigieron esos casos solo en middleware/multipart.ts. La primera coincidencia tras CRLF debe ser el cierre único. Se mantienen los límites, las comprobaciones de duplicados y el rechazo de contenido sobrante. La política de esta API excluye preámbulos y epílogos aunque MIME general los contempla.
+- **Pruebas directas nuevas.** Ocho casos de delimitadores y parámetros antes de la corrección y los mismos ocho después. Se comprobaron relleno de apertura y cierre, escapes de boundary y name, espacios en el signo igual, parámetro adicional y dos sufijos de marcador.
+- **Compatibilidad real.** Se enviaron tres archivos al servidor local con Bun FormData, curl.exe 8.23.0 con -F y System.Net.Http.MultipartFormDataContent en powershell.exe. Los tres devolvieron 200 con una fila aceptada y los importes de curl y PowerShell se cotejaron en MongoDB. No se ejecutaron navegadores. La prueba de Bun cubre la API FormData en ese entorno.
+- **Evidencia HTTP.** 62 respuestas en dos series dirigidas de 14 y 48, incluidas 22 de preparación repetida. Además de los tres clientes, la segunda serie incluyó 26 rechazos sin escrituras ni cambios de instantánea, siete importaciones válidas, una consulta de comprobación y tres regresiones de transporte. Los casos dirigidos nuevos cubrieron parámetros ambiguos, escapes, relleno, cierres con sufijos y secuencias parecidas al delimitador. Se conservaron los cuatro números de fila de datos en el recuento de una importación con dos nombres desconocidos entre dos filas válidas, con rechazos en 3 y 4 y ambos precios persistidos.
+- **Regresiones representativas.** Se reejecutaron rechazos de partes y cabeceras repetidas, campos adicionales, cierre truncado, datos sobrantes, CSV y UTF-8 inválidos, 401 y 403. Se admitieron exactamente 1 MiB de archivo y 1100 KiB totales y se rechazó un byte adicional. Se comprobó chunked válido, corte de chunked excesivo antes del terminador y 413 por Content-Length sin esperar al cuerpo. No se repitió la serie completa anterior.
+- **Estado.** Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!` y cero pruebas automatizadas. Se verificó la identidad de ambas bases temporales antes de eliminarlas. Solo se modificaron el lector y esta bitácora durante la auditoría. Revisión y aprobación de Diego pendientes. Sin staging, commit, push, PR ni cambios de Issues.
+
+Diff incremental exacto del lector frente al contenido recuperado antes de esta auditoría, sin líneas de contexto.
+
+```diff
+--- a/backend/src/middleware/multipart.ts
++++ b/backend/src/middleware/multipart.ts
+@@ -49 +49 @@ function validateHeaders(text: string) {
+-    params.set(key, match[2] ?? match[3] ?? "");
++    params.set(key, match[2]?.replace(/\\(.)/g, "$1") ?? match[3] ?? "");
+@@ -53,0 +54,5 @@ function validateHeaders(text: string) {
++function skipPadding(body: Buffer, offset: number) {
++  while (body[offset] === 32 || body[offset] === 9) offset++;
++  return offset;
++}
++
+@@ -57,2 +62,2 @@ export async function readCsvFile(request: Request) {
+-  const match = /^multipart\/form-data\s*;\s*boundary=(?:"([^"]+)"|([a-z0-9'+_.-]+))$/i.exec(type);
+-  const boundary = match?.[1] ?? match?.[2];
++  const match = /^multipart\/form-data[ \t]*;[ \t]*boundary=(?:"((?:[^"\\]|\\.)+)"|([a-z0-9'+_.-]+))$/i.exec(type);
++  const boundary = match?.[1]?.replace(/\\(.)/g, "$1") ?? match?.[2];
+@@ -63,2 +68,2 @@ export async function readCsvFile(request: Request) {
+-  const start = "--" + boundary + "\r\n";
+-  const end = "\r\n--" + boundary;
++  const marker = "--" + boundary;
++  const opening = skipPadding(body, marker.length);
+@@ -66,2 +71,4 @@ export async function readCsvFile(request: Request) {
+-  if (body.indexOf(start) !== 0 || headersEnd < start.length) throw new AppError("INVALID_CSV");
+-  validateHeaders(body.toString("latin1", start.length, headersEnd));
++  if (body.indexOf(marker) !== 0 || body.indexOf("\r\n") !== opening || headersEnd <= opening + 2) {
++    throw new AppError("INVALID_CSV");
++  }
++  validateHeaders(body.toString("latin1", opening + 2, headersEnd));
+@@ -69,7 +76,6 @@ export async function readCsvFile(request: Request) {
+-  // Una segunda parte o un cierre truncado invalidan todo el envío.
+-  const stop = body.indexOf(end + "--", headersEnd + 4);
+-  if (stop < 0) throw new AppError("INVALID_CSV");
+-  for (let pos = body.indexOf(end, headersEnd + 4); pos < stop; pos = body.indexOf(end, pos + end.length)) {
+-    let offset = pos + end.length;
+-    while (body[offset] === 32 || body[offset] === 9) offset++;
+-    if (body[offset] === 13 && body[offset + 1] === 10) throw new AppError("INVALID_CSV");
++  // RFC 2046 §5.1.1: ninguna línea de la parte puede comenzar por el delimitador.
++  // La primera coincidencia debe cerrar el archivo único, sin partes ni datos posteriores.
++  const stop = body.indexOf("\r\n" + marker, headersEnd + 2);
++  const close = stop + 2 + marker.length;
++  if (stop < headersEnd + 4 || body.toString("latin1", close, close + 2) !== "--") {
++    throw new AppError("INVALID_CSV");
+@@ -77 +83 @@ export async function readCsvFile(request: Request) {
+-  const tail = body.subarray(stop + end.length + 2);
++  const tail = body.subarray(skipPadding(body, close + 2));
+```
