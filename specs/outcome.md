@@ -16,7 +16,7 @@ El objetivo es comparar una misma compra entre supermercados con los precios reg
 
 El consumidor podrá identificar dónde comprar toda su lista al menor costo, reconocer empates y distinguir un ahorro de cero de una comparación sin datos suficientes.
 
-Todas las metas están **pendientes de evaluación**. En la validación se registrarán los datos de entrada, el resultado observado y la evidencia de cada medición.
+El [informe de QA](test-report.md) registra las seis metas técnicas verificadas. **Meta de uso alcanzada el 14 de diciembre de 2026.** Diego comunicó que tardó 4 segundos desde que abrió la lista guardada Prueba hasta identificar a Mercado Oeste como único ganador (USD 17.30). El escenario contemplaba diez productos distintos. La [clasificación de Prueba](../presentacion/capturas/ranking-prueba-uso.webp) muestra tres supermercados completos y USD 0.25 de ahorro potencial. El [checklist de entrega](checklist-entrega.md) reúne las evidencias y limitaciones.
 
 | Meta | Cómo verificarla |
 |---|---|

@@ -1,6 +1,6 @@
-# ComparePrice · Modelo de datos inicial
+# ComparePrice · Modelo de datos
 
-Propuesta del [Issue #23](https://github.com/Diegoalevq/compareprice/issues/23) para MongoDB 7 y el driver `mongodb`. Seis colecciones en `compareprice`. Consultar [integridad y transacciones](architecture.md), [contratos HTTP](api.md) y [reglas aprobadas](business-rules.md). Los ejemplos usan Extended JSON y datos simulados. El hash es un marcador deliberadamente inutilizable.
+Diseño del [Issue #23](https://github.com/Diegoalevq/compareprice/issues/23) para MongoDB 7 y el driver `mongodb`. Seis colecciones en `compareprice`. Consultar [integridad y transacciones](architecture.md), [contratos HTTP](api.md) y [reglas aprobadas](business-rules.md). Los ejemplos usan Extended JSON y datos simulados. El hash es un marcador deliberadamente inutilizable.
 
 ## Relaciones
 
