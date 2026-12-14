@@ -742,3 +742,32 @@ $headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
 $url = "$env:API_URL/compare/$env:PRODUCT_ID"
 Invoke-RestMethod -Headers $headers -Uri $url | ConvertTo-Json -Depth 5
 ```
+
+## 2026-12-14 · Cierre Backend HU-12 (#15)
+
+GitHub MCP confirmó la integración del [PR #38](https://github.com/Diegoalevq/compareprice/pull/38) en develop. Git confirmó que el commit del agente `71dc9b609e2dddaef5c70906994f4917e0ef56d9` es el segundo padre de `8bfa32a2ac48c69a37ad1e45801cddec61b125ae`, coincidente con develop remoto y la base de HU-13.
+
+## 2026-12-14 · Backend · Ahorro por producto (#16)
+
+- **Encargo.** OpenAI Codex (GPT-6), skill backend, GitHub MCP, Git, PowerShell, Bun, Docker y MongoDB rs0. Verificar BR-05, BR-11, BR-15, BR-16 y BR-17 en feat/backend-product-savings para el [Issue #16](https://github.com/Diegoalevq/compareprice/issues/16). Se reutilizó GET /api/compare/:productId porque compareProduct y summarizeAmounts de HU-12 ya calculan el ahorro sobre los importes vigentes disponibles en centavos. Solo cambió esta bitácora.
+- **AC-HU-13-01.** Con 210 en A, 275 en B y C sin precio ni fecha, los extremos fueron 210 y 275, ganó A y savingsCents fue 65 con estado sufficient.
+- **AC-HU-13-02.** Tras sustituir el precio de B por 210, ganaron A y B en ese orden. savingsCents fue el número 0 y el estado sufficient.
+- **AC-HU-13-03.** Solo A con 210 dio ambos extremos en 210, A como única ganadora, ahorro null e insufficient. Sin precios se obtuvieron extremos y ahorro null, ganadores vacíos y noData.
+- **Evidencia.** 20 respuestas HTTP verificadas, 14 de preparación y regresión y seis del comparador (cuatro 200 de consumer, 403 de admin y 401 de visitante). Cero comandos de escritura observados durante las consultas e instantáneas de datos y revisiones idénticas antes y después. Cinco casos directos de summarizeAmounts cubrieron los cuatro escenarios y los extremos de 1 y 100000000 centavos con diferencia de 99999999. Se comprobó la conservación de las entradas congeladas en cada caso.
+- **Validación.** Se verificó la identidad de la base temporal antes de eliminarla y se confirmó su ausencia. Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!` y cero pruebas automatizadas. Las comprobaciones fueron temporales. Git status --short mostró únicamente specs/ai-log.md sin staging. Sin defectos detectados. Pendientes aprobación de Diego, avisos y formato USD con dos decimales en Frontend y QA formal.
+
+### Reproducción parcial en PowerShell
+
+Desde la raíz con una API de prueba y el producto de AC-HU-13-01 preparado. Configurar en privado API_URL hasta /api, PRODUCT_ID y CONSUMER_TOKEN.
+
+```powershell
+Push-Location backend
+try { bun run typecheck } finally { Pop-Location }
+bun test
+git diff --check
+git status --short
+$headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
+$result = Invoke-RestMethod -Headers $headers -Uri "$env:API_URL/compare/$env:PRODUCT_ID"
+$result | ConvertTo-Json -Depth 5
+if ($result.savingsCents -ne 65 -or $result.status -ne 'sufficient') { throw 'Ahorro inesperado' }
+```
