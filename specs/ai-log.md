@@ -809,3 +809,72 @@ try {
     Invoke-RestMethod -Method Delete -Uri $detail -Headers $headers
 }
 ```
+
+## 2026-12-14 — Backend — HU-14 y HU-15 (#18)
+
+- Cierre Backend de HU-14 (#17). GitHub MCP confirmó la integración del [PR #40](https://github.com/Diegoalevq/compareprice/pull/40) en `develop`. Git confirmó el merge `95cfe6012855c6a80607cb19813cea60dff1b95f` y su segundo padre `79e9a815307affb05e3d7dc0589c2b4bf35fc02d`. La rama `feat/backend-list-items` parte de ese merge.
+- Encargo de Diego para HU-15 (#18). Agregar, sustituir cantidades y retirar líneas de listas propias. Dependencias HU-06 y HU-14. BR-05, BR-09, BR-18 y BR-19. OpenAI Codex (GPT-6), skill `backend`, GitHub MCP (PR e Issues #17 y #18), MongoDB MCP en lectura, Git, PowerShell, Bun, Hono, Zod y driver oficial de MongoDB.
+- Solo consumer. La sesión autenticada aporta el propietario. Las tres operaciones devuelven 200 y la lista pública completa mediante `serializeList`. Validación estricta de campos e ids, cantidades enteras de 1 a 10000 sin coerción, sin parámetros de consulta ni cuerpo en DELETE.
+- POST `/api/lists/:id/items` ejecuta `runTransaction` con primary, snapshot y majority. Cada intento relee la lista mediante `getOwned` antes de acceder al producto. Reutiliza `touchProduct` del repositorio de precios para competir con el borrado administrativo. Suma en la misma posición o anexa una línea, limita el total por producto y las 1000 referencias distintas y guarda solo items por id y propietario en la misma sesión. Se comprueba la coincidencia. Sin reintento HTTP propio ni cambios en transaction.ts.
+- PUT y DELETE `/api/lists/:id/items/:productId` usan `findOneAndUpdate` con lista, propietario y producto presente, sin upsert. PUT fija `items.$.quantity` mediante $set y DELETE usa $pull. Conservan el orden restante y las revisiones.
+
+### Criterios y comprobaciones temporales
+
+- AC-HU-15-01 comprobado en Backend. Dos unidades de arroz más una dejaron una línea de tres.
+- AC-HU-15-02 comprobado en Backend. 0, −1 y 1.5 devolvieron 400 y un producto inexistente devolvió 404. Se conservaron los documentos y revisiones. También se rechazaron strings, booleanos, null, exceso, campos adicionales, ids inválidos, parámetros y cuerpos indebidos. Se comprobó 405 con Allow, 401 para visitante y 403 para admin.
+- AC-HU-15-03 comprobado en Backend. El PUT dejó cuatro unidades y DELETE devolvió la lista vacía. Se comprobó la conservación del nombre, propietario, fecha e id, otras líneas y orden. Con un precio preparado, POST solo cambió la revisión del producto dentro del catálogo y PUT y DELETE no cambiaron catálogo ni precios.
+- AC-HU-14-03 ampliado a contenido. Un segundo consumidor recibió cuerpos 404 NOT_FOUND idénticos byte a byte para lista ajena e inexistente en las tres operaciones. Se observaron seis comandos sobre listas filtrados por propietario, sin acceso a productos ni mutaciones. Comparación pendiente de HU-16.
+
+| Ejecución completa | Respuestas HTTP verificadas | Preparación y regresión inicial incluidas | Comprobaciones directas agrupadas |
+| --- | ---: | ---: | ---: |
+| Contrato, permisos, criterios y rollback | 71 | 15 | 9 |
+| Concurrencia, límites e integridad | 47 | 12 | 19 |
+| Órdenes adicionales y conservación del catálogo | 23 | 13 | 5 |
+| Total | 141 | 40 | 33 |
+
+Las respuestas incluyen rechazos esperados, preparación repetida y el 500 inducido. Las comprobaciones directas agrupan verificaciones de comandos, estado persistido e integridad en los mismos escenarios. Se excluyó una ejecución parcial porque el monitor temporal confundía el documento update con el nombre de colección en findAndModify. Se corrigió el monitor y se repitió la primera tanda. Un identificador duplicado del script de carreras se corrigió antes de ejecutarlo. Ninguna incidencia exigió cambios de componentes compartidos.
+
+### Sincronización, rollback e integridad
+
+Servidor HTTP Bun local en puerto efímero y MongoDB rs0 real. En 17 carreras se interceptó temporalmente un método del driver en el proceso de prueba, se esperó la llegada de la primera petición al punto indicado, se dejó completar la otra por HTTP y se liberó la operación pausada. Se restauraron los métodos. Se monitorizaron comandos y se verificó el estado final. Se usaron datos directos aislados para fijar cantidades y preparar 999 productos. Los órdenes siguientes indican qué escritura se completó primero.
+
+| Pausa antes de enviar el comando | Resultado observado |
+| --- | --- |
+| POST antes de updateOne del producto, tras leer la lista | Dos incrementos sobre 2 dieron 4 y luego 7. Dos altas de arroz ausente dieron una línea con 3. Desde 9999, un incremento llegó a 10000 y el otro recibió 400, conservándose la revisión ganadora. En cada carrera de dos POST se observaron tres lecturas propias en transacción. |
+| POST antes de updateOne de lista, tras renovar el producto | Dos productos distintos quedaron en orden de confirmación. Desde 999 líneas una alta llegó a 1000 y la otra recibió 400 sin cambiar la revisión del perdedor. Ambas carreras mostraron tres lecturas propias. Con 1000 líneas se rechazó la 1001 y se permitió incrementar una ya presente. |
+| POST antes de updateOne de lista frente a PUT o DELETE de línea | PUT fijó 4 y POST releyó y dejó 5. Tras retirar la línea, POST releyó y anexó una unidad. |
+| PUT o DELETE de línea antes de findOneAndUpdate | POST dejó 6 y PUT fijó 4. En otra carrera POST dejó 2 y DELETE retiró la línea. PUT retrasado tras retirar la línea o borrar la lista dio 404 sin recrearlas. |
+| POST antes de updateOne de lista frente a cambios de HU-14 | Tras renombrar, el reintento conservó Mes. Tras borrar la lista, el reintento devolvió 404 y se conservó la revisión original del producto. |
+| Renombrado antes de findOneAndUpdate o borrado de lista antes de deleteOne | POST confirmó primero. El renombrado conservó la línea y, en la otra carrera, el borrado eliminó la lista. |
+| POST antes de updateOne de producto frente al DELETE administrativo confirmado | El borrado ganó. POST releyó y devolvió 404 sin dejar la referencia. |
+| DELETE administrativo confirmado antes de deleteOne del producto | POST ganó. El borrado reevaluó la dependencia y devolvió 409 PRODUCT_IN_LIST. También se bloqueó con revisión vigente y sin confirmación. Retirar la última línea conservó la revisión y permitió el siguiente borrado confirmado. |
+
+- Rollback dirigido. Tras completarse la renovación del producto se lanzó un error temporal antes de enviar la escritura de lista. Se observó 500 INTERNAL_ERROR y abortTransaction. La comparación con el estado previo confirmó la restauración de la revisión y la lista. Se restauró el método en finally. No se detectaron referencias huérfanas ni líneas duplicadas en los escenarios comprobados.
+- Se verificaron nombre aleatorio, colecciones e identidades antes de eliminar exclusivamente las cuatro bases temporales creadas, incluida la ejecución parcial. MongoDB MCP mostró únicamente admin, config y local. rs0 final en PRIMARY con health 1.
+- Typecheck de backend y git diff --check dieron código 0. Bun Test en raíz dio código 1, `No tests found!`, cero pruebas automatizadas ejecutadas. Se revisó git status --short. Las comprobaciones temporales cubren órdenes controlados y no constituyen una suite permanente ni una prueba de caída del primario. Pendientes Frontend, QA formal y aprobación humana de Diego. Sin staging, commit, push ni PR.
+
+### Reproducción parcial en PowerShell
+
+Usar una API de prueba aislada con API_URL terminada en /api, CONSUMER_TOKEN en el entorno y PRODUCT_ID de un producto de prueba existente. El alta de una línea renueva la revisión del producto. El ejemplo elimina la lista recién creada.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
+$uri = "$env:API_URL/lists"
+$list = Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/json' -Body '{"name":"Semana"}'
+if ($list.id -notmatch '^[0-9a-f]{24}$') { throw 'Identificador inesperado' }
+$detail = "$uri/$($list.id)"
+$line = "$detail/items/$env:PRODUCT_ID"
+try {
+    foreach ($n in 2, 1) {
+        $body = @{ productId = $env:PRODUCT_ID; quantity = $n } | ConvertTo-Json
+        $result = Invoke-RestMethod -Method Post -Uri "$detail/items" -Headers $headers -ContentType 'application/json' -Body $body
+    }
+    if ($result.items.Count -ne 1 -or $result.items[0].quantity -ne 3) { throw 'Suma incorrecta' }
+    $result = Invoke-RestMethod -Method Put -Uri $line -Headers $headers -ContentType 'application/json' -Body '{"quantity":4}'
+    if ($result.items[0].quantity -ne 4) { throw 'Cantidad incorrecta' }
+    $result = Invoke-RestMethod -Method Delete -Uri $line -Headers $headers
+    if ($result.items.Count -ne 0) { throw 'Se esperaba una lista vacía' }
+} finally {
+    Invoke-RestMethod -Method Delete -Uri $detail -Headers $headers
+}
+```

@@ -31,6 +31,27 @@ export function listRepository(lists: Collections["shoppingLists"]) {
       return requireList(updated);
     },
 
+    async saveItems({ _id, userId, items }: ShoppingList, session: ClientSession) {
+      const result = await lists.updateOne({ _id, userId }, { $set: { items } }, { session });
+      if (!result.matchedCount) throw new AppError("NOT_FOUND");
+    },
+
+    async setQuantity(userId: ObjectId, id: ObjectId, productId: ObjectId, quantity: number) {
+      return requireList(await lists.findOneAndUpdate(
+        { _id: id, userId, "items.productId": productId },
+        { $set: { "items.$.quantity": quantity } },
+        { returnDocument: "after" },
+      ));
+    },
+
+    async removeItem(userId: ObjectId, id: ObjectId, productId: ObjectId) {
+      return requireList(await lists.findOneAndUpdate(
+        { _id: id, userId, "items.productId": productId },
+        { $pull: { items: { productId } } },
+        { returnDocument: "after" },
+      ));
+    },
+
     async remove(userId: ObjectId, id: ObjectId) {
       const result = await lists.deleteOne({ _id: id, userId });
       if (!result.deletedCount) throw new AppError("NOT_FOUND");
