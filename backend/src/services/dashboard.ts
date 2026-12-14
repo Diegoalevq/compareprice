@@ -33,6 +33,20 @@ export function buildSummary(
   return { status: "ok", totals, products: reports } as const;
 }
 
+export function buildChanges(summary: ReturnType<typeof buildSummary>) {
+  const changes = summary.products.flatMap(({ product, series }) =>
+    series.flatMap(({ store, status, changePercent }) =>
+      status === "sufficient" && changePercent !== 0 ? [{ product, store, changePercent }] : []));
+
+  // El orden estable conserva el desempate de Summary por producto y luego tienda.
+  const increases = changes.filter(change => change.changePercent > 0);
+  const decreases = changes.filter(change => change.changePercent < 0);
+  return {
+    increases: increases.sort((a, b) => b.changePercent - a.changePercent).slice(0, 5),
+    decreases: decreases.sort((a, b) => a.changePercent - b.changePercent).slice(0, 5),
+  };
+}
+
 export async function readSummary(db: Db, query: DashboardQuery, now: () => Date) {
   const { from, to } = query;
   if (from && to && from > to) throw new AppError("INVALID_RANGE");
