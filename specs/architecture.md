@@ -1,6 +1,45 @@
-# ComparePrice · Arquitectura inicial
+# ComparePrice · Arquitectura final
 
-**Propuesta original para aprobación de Diego Viña · [Issue #23](https://github.com/Diegoalevq/compareprice/issues/23) · 2026-12-13.** Pendiente de implementación y verificación. Al terminar el desarrollo se actualizará la arquitectura final con lo realmente desplegado.
+14 de diciembre de 2026 · [Diseño original #23](https://github.com/Diegoalevq/compareprice/pull/24) integrado en 5b664e6. Esta sección describe el estado final local. La propuesta original se conserva más abajo como registro histórico, incluidos sus supuestos y comandos de planificación. Para operar la versión actual prevalece el [README](../README.md).
+
+## Despliegue verificado
+
+```mermaid
+flowchart LR
+  subgraph compose["Compose local"]
+    F["frontend · Nginx :80"]
+    A["backend · Bun y Hono :3000"]
+    M[("mongodb · alias mongo:27017 · rs0")]
+    A -->|driver oficial| M
+    M --> V[("mongo_data")]
+  end
+  B["Vite + Tailwind CSS"] -->|dist| F
+  F -->|localhost:5173| R["React 19 · React Router · Recharts"]
+  R -->|Fetch a localhost:3000/api| A
+  S["Seed explícito en backend"] -->|transacción| M
+```
+
+- **Cliente.** Vite compila el valor público VITE_API_URL. Nginx sirve dist y devuelve index.html para rutas SPA. React Router controla la navegación. AuthContext mantiene el JWT en memoria, descarta respuestas de sesiones anteriores y aborta solicitudes al salir. Fetch envía Bearer, JSON o FormData. Recharts representa las series y totales de la API.
+- **API.** Bun ejecuta src/index.ts. createApp inyecta base y reloj. Hono aplica CORS, límites, identidad y roles. Los esquemas Zod validan entradas antes de invocar servicios y repositorios del driver mongodb. Los cálculos usan centavos enteros. Las rutas devuelven objetos públicos o errores controlados.
+- **Persistencia.** Seis colecciones y sucursales y líneas embebidas. Las transacciones usan primario, snapshot y majority, revisiones de padres y verificación de dependencias. Las escrituras simples por documento son atómicas. rs0 de un nodo habilita estas operaciones sin redundancia.
+- **Arranque.** mongodb espera al primario real, backend comprueba índices y /api/health, frontend espera a backend y verifica su raíz. Compose publica en loopback. El navegador resuelve localhost y la API resuelve mongo por la red interna. Credenciales privadas fuera de las imágenes. El seed usa su propio cliente y requiere exclusividad de escrituras durante la inicialización.
+
+## Diferencias frente a la propuesta
+
+| Diseño inicial | Implementación y motivo |
+|---|---|
+| Vite como servidor de la SPA | Vite sigue en desarrollo. La imagen sirve la compilación estática con Nginx y fallback para rutas directas. |
+| Servicio llamado mongo | Se mantiene mongodb con alias mongo para respetar el miembro anunciado y el volumen existente. |
+| API detenida durante seed y carga previa a su arranque | Compose permite exec tras health, antes de usuarios o escrituras. Se recomienda pasar ADMIN_* solo al proceso de carga. En local se puede cargar antes de iniciar la API. |
+| Dependencias y pruebas propuestas | Zod, TypeScript, React Router y tipos instalados. [20 pruebas permanentes](test-report.md), con 12 unitarias y 8 integraciones. Las verificaciones manuales anteriores permanecen en la bitácora. |
+
+La validación Docker utilizó una copia temporal de los archivos locales, no una descarga de la rama publicada. Véanse [resultados](checklist-entrega.md), [riesgos](code-review.md) y [bitácora](ai-log.md).
+
+---
+
+## Archivo histórico del diseño inicial
+
+Propuesta del [Issue #23](https://github.com/Diegoalevq/compareprice/issues/23) del 13 de diciembre de 2026. En esta sección los estados pendientes y los planes describen ese momento.
 
 Rigen el [objetivo](outcome.md), las [reglas](business-rules.md), el [backlog](backlog.md) y la [aceptación](acceptance-criteria.md). El [modelo](data-model.md) fija la persistencia y el [contrato REST](api.md) fija la frontera de trabajo paralelo. Las metas de 3 supermercados, 30 productos y 5 categorías describen la demostración. El CRUD admite más. Solo hay dos roles. Se excluyen compras, pagos, entregas, scraping, tiempo real, predicción con IA y app móvil.
 

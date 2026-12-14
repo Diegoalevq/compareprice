@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun --env-file=../.env --watch src/index.ts",
+    "seed": "bun src/seed.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

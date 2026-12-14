@@ -4,7 +4,7 @@
 
 ## Resumen ejecutivo
 
-Pasaron las 20 pruebas permanentes, 12 unitarias y 8 integraciones. Los 57 criterios tienen evidencia favorable al combinar la suite, la inspección y las comprobaciones anteriores. Cero fallidos y cero pendientes en la matriz. La aprobación humana de la entrega y la medición de usabilidad siguen pendientes. Hay dos avisos del driver de MongoDB que requieren seguimiento. No se reprodujeron defectos funcionales ni se cambiaron reglas, dependencias o código de producción.
+Pasaron las 20 pruebas permanentes, 12 unitarias y 8 integraciones. Los 57 criterios tienen evidencia favorable al combinar la suite, la inspección y las comprobaciones anteriores. Cero fallidos y cero pendientes en la matriz. La prueba de uso alcanzó la meta de tiempo. Sigue pendiente la aprobación final de Diego. Hay dos avisos del driver de MongoDB que requieren seguimiento. No se reprodujeron defectos funcionales ni se cambiaron reglas, dependencias o código de producción.
 
 ## Reproducción y resultados
 
@@ -128,7 +128,7 @@ Cada fila remite al [escenario original](acceptance-criteria.md). A significa ap
 | Gravedad del aviso | Evidencia y exposición | Acción |
 |---|---|---|
 | Crítica | [GHSA-qmhq-mh7j-xr7c](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c) en mongodb 6.22.0 de bun.lock. Afecta resolución SRV. schemas/environment.ts exige mongodb:// y la conexión local usa host directo. | Mantener URI directa y evaluar migración a una versión corregida desde 7.8.0. |
-| Moderada | [GHSA-c5cf-gf4q-92vj](https://github.com/advisories/GHSA-c5cf-gf4q-92vj) en el mismo paquete. db/mongo.ts no configura callbacks OIDC con ENVIRONMENT. | Mantener esa configuración y validar la migración del driver. |
+| Moderada | [GHSA-c5cf-gf4q-92vj](https://github.com/advisories/GHSA-c5cf-gf4q-92vj) en el mismo paquete. db/mongo.ts no configura callbacks OIDC con ENVIRONMENT. | Mantener esa configuración y evaluar 7.9.0 o superior para corregir ambos avisos. Ver [revisión posterior](code-review.md). |
 
 Los avisos permanecen abiertos. Ninguna de las dos rutas afectadas está habilitada en la demostración revisada. El salto de versión principal requiere validar compatibilidad por separado. Sin otros hallazgos confirmados de gravedad alta, media o baja en el código revisado.
 
@@ -148,8 +148,16 @@ Los avisos permanecen abiertos. Ninguna de las dos rutas afectadas está habilit
 
 Verificados mínimos y empates (U02, U08), ahorro de producto y lista al centavo (U03, I07), evolución y variaciones (I08), importación con reporte (I06) y volumen de la suite. El conteo de solo lectura con MongoDB MCP en compareprice dio 3 supermercados, 30 productos, 5 categorías y ambos roles sin otros roles. La validación U01 usa datos construidos en memoria.
 
-**Pendiente de medición humana, meta estricta inferior a 60 segundos.**
+### Prueba humana del 14 de diciembre de 2026
 
-1. Como consumidor, prepara y guarda antes del intento una lista de diez productos distintos o utiliza una existente. Ejemplo con una unidad de arroz, pasta, lentejas, frijoles, garbanzos, avena, yogur natural, queso blanco, mantequilla y crema. Vuelve a Mis listas.
-2. Inicia el cronómetro al abrir la lista guardada. Pulsa Comparar. En Supermercados completos identifica el menor total, excluye incompletos y nombra todos los empatados.
-3. Detén el reloj al decir el nombre o nombres. Anota fecha, lista, cantidades, segundos, tiendas y total. Contrasta con las sumas manuales de precios vigentes. Solo cumple con respuesta correcta y menos de 60 s. No usar la latencia de la API como medición.
+**Meta alcanzada en 4 segundos, por debajo de 60.** Diego midió el intervalo entre abrir la lista guardada «Prueba» e identificar correctamente el supermercado completo más económico.
+
+| Posición | Supermercado completo | Total |
+|---|---|---:|
+| 1 | Mercado Oeste | USD 17.30 |
+| 2 | Mercado Norte | USD 17.35 |
+| 3 | Mercado Sur | USD 17.55 |
+
+Mercado Oeste ganó sin empates. El ahorro potencial fue USD 17.55 − USD 17.30 = **USD 0.25**.
+
+La captura de la [clasificación de Prueba](../presentacion/capturas/ranking-prueba-uso.webp) acredita los totales, el ganador y el ahorro. Los diez productos distintos corresponden al escenario solicitado. Los 4 segundos proceden de la medición humana comunicada por Diego y no representan latencia de la API.

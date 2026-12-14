@@ -1,6 +1,6 @@
-# ComparePrice · Contrato REST inicial
+# ComparePrice · Contrato REST
 
-[Arquitectura #23](architecture.md) · [Modelo de persistencia](data-model.md) · [Reglas](business-rules.md) · [Criterios](acceptance-criteria.md). Propuesta para implementar Backend y Frontend en paralelo. Se especifican **37 operaciones funcionales y 1 técnica**. Los ejemplos son escenarios independientes con datos simulados.
+[Arquitectura #23](architecture.md) · [Modelo de persistencia](data-model.md) · [Reglas](business-rules.md) · [Criterios](acceptance-criteria.md). Contrato de referencia de Backend y Frontend. Se especifican **37 operaciones funcionales y 1 técnica**. Los ejemplos son escenarios independientes con datos simulados.
 
 ## Convenciones normativas
 
