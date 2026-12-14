@@ -1027,3 +1027,66 @@ $changes | ConvertTo-Json -Depth 6
 Tras la verificación local independiente mediante PowerShell, ChatGPT revisó estáticamente los cuatro archivos de Auditoria-HU18.txt. La revisión cubrió seguridad, reutilización, filtros, ordenamiento estable, desempates, límite de cinco por signo, exclusión de null y cero e inmutabilidad. No identificó defectos bloqueantes ni correcciones requeridas. Codex confirmó que el diff completo coincidía con el auditado antes de añadir este registro.
 
 Las 64 respuestas HTTP y las ocho comprobaciones directas corresponden a la ejecución temporal previa de Codex. La QA formal sigue pendiente. El director aprobó la implementación Backend y autorizó staging, un commit, push y creación del PR. La integración requiere aprobación posterior.
+
+## 2026-12-14 · Backend · Cierre de HU-18 y preparación del seed (#45)
+
+Tras la verificación local en PowerShell y la auditoría independiente de ChatGPT, Diego aprobó el commit `2976c7d630bfcb4a29a0aa47025102e5ef76dfeb`. GitHub MCP devolvió HTTP 403 al crear el [PR #44](https://github.com/Diegoalevq/compareprice/pull/44). El director autorizó excepcionalmente GitHub CLI solo para crear ese PR. Diego revisó y fusionó manualmente HU-18 en develop y sincronizó la rama por fast-forward. Se verificaron el PR fusionado y el merge real `c19c22bfcff746da319f595de8b2262f514bfc94` con el commit aprobado como segundo padre. Los Issues funcionales #4 a #21 siguen abiertos para Frontend y QA.
+
+El director solicitó preparar la carga académica reproducible antes de Frontend. Tras otro HTTP 403 de GitHub MCP, autorizó excepcionalmente consultar etiquetas y crear y verificar el [Issue #45](https://github.com/Diegoalevq/compareprice/issues/45) con GitHub CLI. Se comprobó que sigue abierto con la etiqueta `agent:backend`. Diego creó manualmente `feat/backend-seed`. Al iniciar la implementación, la rama estaba limpia y coincidía con develop y origin/develop en el merge de HU-18.
+
+### Implementación del Issue #45
+
+- Agente Backend, OpenAI Codex (GPT-6), skill `backend`. PowerShell, Git, GitHub MCP para verificación, Bun, Hono, Zod, driver oficial de MongoDB y MongoDB MCP de solo lectura. Se consultaron AGENTS.md, el Issue y las especificaciones de arquitectura, modelo, reglas, criterios, API, resultado y bitácora.
+- Encargo de implementar un seed explícito, atómico e idempotente para demostraciones, Frontend y QA. `backend/src/seed.ts` exporta configuración e inicialización y ejecuta la CLI solo con `import.meta.main`. `backend/src/seed/data.ts` construye el conjunto y `backend/src/seed/validate.ts` lo comprueba. `backend/src/db/mongo.ts` comparte la creación del cliente y la verificación del primario. El seed cierra su propia conexión en finally. `backend/src/schemas/environment.ts` expone el esquema de URI. `backend/src/utils/password.ts` comparte el hash extraído de `backend/src/services/auth.ts`. Se actualiza `specs/ai-log.md`. Sin cambios de rutas, índices, contratos ni transaction.ts.
+- Solo requiere `MONGODB_URI`, `ADMIN_NAME`, `ADMIN_EMAIL` y `ADMIN_PASSWORD`. Valida URI y base, nombre obligatorio de 1 a 120 puntos de código, correo recortado en minúsculas y contraseña intacta de 8 a 128. Bun.password genera Argon2id asíncrono con sal aleatoria. Se verifican 65536 KiB, dos iteraciones y paralelismo uno. Los mensajes omiten valores sensibles.
+- Datos exclusivamente simulados. Granos y pastas, Lácteos, Panadería, Conservas y Bebidas con seis presentaciones por categoría, 30 productos, Mercado Norte (A), Mercado Sur (B) y Mercado Oeste (C) con dos sucursales informativas cada uno. Un administrador, cero consumidores y cero listas iniciales. ObjectId fijos por tipo y posición, también para sucursales y observaciones. Conservar las posiciones al mantener el catálogo. Revisiones técnicas nuevas al crear los documentos.
+- 499 observaciones en centavos enteros positivos. 83 pares producto y tienda con seis puntos mensuales del 15 de enero al 15 de junio de 2025 y un punto de té verde en junio. 27 productos con cobertura en las tres tiendas. Se validan cantidades, ids, revisiones, nameKey, marca y unidad, sucursales, referencias, terna única de producto, tienda y fecha, límites, día comercial de Panamá y escenarios de demostración. Las ausencias se conservan y los indicadores se calculan mediante la API.
+- Con la API detenida se comprueba el primario escribible de rs0. Solo si no hay colecciones se preparan los índices existentes. Se exige la comprobación de índices antes de la carga y se rechaza una preparación incompatible sin repararla. En una sola transacción de runTransaction con primary, snapshot y majority se leen la marca, los posibles conflictos y, sin marca, el estado de las seis colecciones. Se insertan secuencialmente categorías, supermercados, productos, precios y finalmente el administrador. Su id constante, rol admin y correo normalizado coincidente identifican la carga completa en ausencia de otro administrador. Se reutilizan los reintentos del componente, incluida la relectura tras colisión de id. Sin upsert ni sustitución de credenciales.
+
+### Evidencias temporales en bases aisladas
+
+- 21 comprobaciones directas y de configuración satisfactorias. Una de normalización, cuatro de variables ausentes, cuatro de valores inválidos mediante CLI con salida 1 y mensajes seguros, dos de reproducibilidad y cantidades y diez rechazos de datos alterados (fecha futura, id repetido, tres referencias inválidas, terna repetida, importe fraccionario, nameKey, sucursal y precio de demostración).
+- 13 escenarios de integración en 13 bases de rs0. Cuatro de inicialización y transacciones, ocho de incompatibilidad y uno de uso mediante API. Se cotejaron los documentos con el conjunto esperado, los índices y el hash con Bun.password.verify, incluida la conservación de espacios de la contraseña.
+- Primera carga y repetición mediante CLI con código 0 en ambas. La segunda reconoció la marca. Los documentos ordenados por id, cantidades, revisiones y hash permanecieron idénticos.
+- Fallo inducido tras insertar 5 categorías, 3 supermercados, 30 productos y 499 precios, antes del administrador. Las seis colecciones volvieron al estado vacío y no quedó marca. Tras retirar la instrumentación se completó la carga.
+- Dos clientes llegaron a la primera escritura tras leer la base preparada vacía. Uno devolvió `created` y el otro `unchanged`. Una sola inserción administrativa, un conjunto completo, sin duplicados, sobrescrituras ni referencias huérfanas en este escenario.
+- Se simuló la pérdida de respuesta tras un commit real con UnknownTransactionCommitResult y otro error al reintentar el commit. Se verificaron las opciones de la transacción y dos llamadas a commit. La advertencia de infraestructura remitió a comprobar la marca. La lectura confirmó carga completa y la reejecución conservó todos los documentos. La simulación no incluyó una caída real del primario.
+- Ocho estados rechazados con código 1 y solicitud de conciliación humana. Consumidor ocupando la marca, colisión de correo, otro administrador, marca con correo distinto, marca válida más otro administrador, colisión de id de categoría, datos ajenos a la carga sin marca e índice uq_email sin unicidad. Los documentos permanecieron idénticos y el índice incompatible se conservó.
+- 34 respuestas HTTP verificadas en el escenario de uso. 15 de autenticación, acceso de administrador a los 499 precios, registro y login de consumidor, catálogo, comparador, históricos y dashboard. Cuatro para AC-HU-16-01, doce para la lista de diez productos y tres modificaciones administrativas. Pasta con mínimo compartido y ahorro 25, lentejas con triple empate y ahorro 0, té verde con un único punto y cacao sin datos. Históricos de arroz en A, B y C con +100 %, −33,33 % y 0 %. Summary incluyó 30 productos, 29 con datos, tres tiendas y 499 registros. Top Changes devolvió cinco subidas y cinco bajadas contrastadas con Summary.
+- AC-HU-16-01 reproducido mediante API con dos unidades de Arroz Isluna 1 kg y una de Leche Pradera Azul 1 L. A sumó 30 centavos (2 × 10 + 10), B sumó 31 (2 × 10 + 11) y C ofreció arroz a 5 sin observaciones de leche, incompleto y sin total. Ganador A y ahorro de 1 centavo. La segunda lista con una unidad de arroz, pasta, lentejas, frijoles, garbanzos, avena, yogur natural, queso blanco, mantequilla y crema obtuvo tres totales completos de 1820, 1825 y 1835 centavos y ahorro de 15.
+- Tras renombrar una categoría, eliminar un precio y eliminar el cacao, se detuvo la API y se repitió el seed con nombre y contraseña diferentes y el mismo correo. Se conservaron todos los documentos, incluidos los dos usuarios, las dos listas, los 29 productos, los 498 precios, las revisiones y el hash original.
+- Credenciales temporales en memoria. Se restauró la instrumentación, se cerraron servidor y clientes y se verificaron nombre único, colecciones e identificadores antes de eliminar cada base propia. MongoDB MCP confirmó cero bases con el prefijo temporal. rs0 inició y terminó en PRIMARY con salud 1. La base habitual compareprice permaneció sin modificaciones.
+- Typecheck de Backend y git diff --check dieron código 0. Bun Test desde la raíz devolvió código 1, `No tests found!`, cero pruebas automatizadas permanentes ejecutadas. Se revisaron git status --short y git diff --stat. El resumen de Git excluye los archivos nuevos sin seguimiento. Sin incidencias funcionales observadas. Quedan pendientes auditoría estática de ChatGPT, aprobación de Diego, carga habitual y QA formal. Sin staging, commit, push ni PR.
+
+### Reproducción parcial en PowerShell
+
+Desde la raíz, con la API detenida y rs0 preparado, suministrar en privado las cuatro variables solo al proceso temporal. Verificar antes que la URI apunta a una base aislada autorizada. La primera ejecución sobre la base vacía debe completar la carga y la segunda reconocerla sin cambios.
+
+```powershell
+Push-Location backend
+try {
+    1..2 | ForEach-Object {
+        bun --no-env-file src/seed.ts
+        if ($LASTEXITCODE -ne 0) { throw 'Revisar la configuración, rs0 y la marca antes de continuar.' }
+    }
+} finally {
+    Pop-Location
+}
+```
+
+### 2026-12-14 · Auditoría y corrección del seed (#45)
+
+ChatGPT auditó estáticamente los ocho archivos de Auditoria-Seed.txt. La revisión fue favorable en generación, seguridad administrativa, transacciones, idempotencia, reutilización y evidencias. Detectó que, sin marca, la comprobación de base vacía solo leía las seis colecciones del modelo y podía omitir documentos de otras colecciones.
+
+Backend, OpenAI Codex (GPT-6), skill `backend`. En `backend/src/seed.ts`, prepare combina en un Set los seis nombres del modelo y los devueltos por la enumeración previa. Así se incluyen las colecciones preparadas después de enumerar una base nueva. listCollections permanece fuera de la transacción. Una marca válida sigue terminando sin cambios. Sin marca, cada findOne se ejecuta secuencialmente con la misma sesión y proyección de _id, antes de insertar. Cualquier documento detectado exige conciliación humana. Se requiere la API detenida y ausencia de intervenciones externas. La enumeración no forma parte del snapshot y no garantiza detectar colecciones creadas después ni escrituras externas posteriores al snapshot.
+
+Cuatro escenarios dirigidos de Codex en cuatro bases temporales de rs0, todos satisfactorios.
+
+- Seis colecciones preparadas y vacías. Carga completa con 5 categorías, 3 supermercados, 30 productos, 499 precios y un administrador.
+- Colección adicional con un documento y sin marca. Salida 1 y mensaje seguro de conciliación humana. Documentos e identificadores de las siete colecciones intactos.
+- Marca válida y colección con datos añadida después de la carga. Salida 0 sin cambios en documentos ni identificadores de las siete colecciones.
+- Dos inicializaciones sincronizadas antes de la primera escritura. Resultados unchanged y created, una inserción administrativa y un conjunto completo sin duplicados ni referencias huérfanas.
+
+Los ocho archivos pasaron la decodificación UTF-8 estricta. Bun devolvió «Lácteos» y «Configuración». El informe UTF-8 con BOM ya contenía los caracteres incorrectos, reproducidos al interpretar los bytes UTF-8 como Windows-1252, página predeterminada de Windows PowerShell 5.1 en este equipo. Para generar informes, leer las fuentes con Get-Content -Encoding UTF8. Se conservaron los textos y datos originales.
+
+Typecheck de Backend y git diff --check con código 0. Bun Test en raíz con código 1, `No tests found!`, cero pruebas permanentes ejecutadas. Sin repetir las 34 respuestas HTTP. Se restauró la instrumentación, se cerraron las conexiones y se verificaron nombre, colecciones e ids antes de retirar las cuatro bases propias y confirmar su ausencia. rs0 terminó PRIMARY con salud 1. Sin cambios en compareprice. Pendientes segunda auditoría estática y aprobación de Diego.

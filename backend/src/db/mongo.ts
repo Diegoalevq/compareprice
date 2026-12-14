@@ -4,7 +4,11 @@ import { createIndexes, indexesReady } from "./indexes";
 
 let client: MongoClient | undefined;
 
-async function hasPrimary(db: Db) {
+export function createMongoClient(uri: string) {
+  return new MongoClient(uri, { serverSelectionTimeoutMS: 3000, socketTimeoutMS: 5000 });
+}
+
+export async function hasPrimary(db: Db) {
   const hello = await db.command({ hello: 1 });
   return hello.setName === "rs0" && hello.isWritablePrimary === true;
 }
@@ -14,7 +18,7 @@ export async function isReady(db: Db) {
 }
 
 export async function connect(uri: string) {
-  client ??= new MongoClient(uri, { serverSelectionTimeoutMS: 3000, socketTimeoutMS: 5000 });
+  client ??= createMongoClient(uri);
   await client.connect();
   const db = client.db();
   if (!await hasPrimary(db)) throw new Error("Primario no disponible");
