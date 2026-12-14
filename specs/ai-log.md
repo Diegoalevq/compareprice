@@ -878,3 +878,52 @@ try {
     Invoke-RestMethod -Method Delete -Uri $detail -Headers $headers
 }
 ```
+
+## 2026-12-14 — Backend — HU-15 y HU-16 (#19)
+
+- Cierre Backend de HU-15 (#18). GitHub MCP y Git confirmaron el [PR #41](https://github.com/Diegoalevq/compareprice/pull/41) integrado en `develop`, commit `5e7119d` y merge `fd99c1e7bcd964a44c3d2382de9d85cd3b717b44`. La rama local activa era `feat/backend-list-comparison`. Con el árbol limpio se conservó esa rama y se creó la solicitada, `feat/backend-list-compare`, desde el mismo merge.
+- Encargo de Diego para HU-16. Comparar listas propias y ofrecer el mismo resultado desde store-ranking. Dependencias HU-12 y HU-15. BR-05, BR-11, BR-14, BR-15 y BR-19 a BR-23. OpenAI Codex (GPT-6), skill `backend`, GitHub MCP (Issues #17 y #19 y PR #41), MongoDB MCP en lectura, PowerShell, Git, Docker Compose, Bun, Hono y driver oficial de MongoDB.
+- GET `/api/lists/:id/compare` y GET `/api/dashboard/store-ranking?listId=ID` llaman a `listService.compare`. Solo consumer autenticado, sin cuerpo. La primera ruta rechaza parámetros y la segunda exige exclusivamente un listId válido y único. Se reutilizan catalogId, los middlewares y los errores públicos.
+- Se captura una vez el día de Panamá antes de runTransaction. En primary con snapshot y majority, getOwned filtra por id y propietario antes de acceder a otras colecciones de negocio. La lista vacía termina ahí. Para listas con líneas se leen listStoreRefs y currentPrices en la misma sesión. Una agregación selecciona el último precio por par producto y supermercado hasta el día capturado. Sin escrituras, persistencia de cálculos ni cambios en transaction.ts.
+- Las funciones puras exportadas indexCurrentPrices y buildListComparison separan los precios por tienda y producto. Se suman centavos enteros multiplicados por cantidades. Cada tienda aparece una vez. Las incompletas solo llevan su referencia y los ids faltantes en orden de lista. La clasificación estable por total conserva el orden binario de nameKey e id de listStoreRefs en empates. Se reutilizan serializeStoreRef y summarizeAmounts para referencias, ganadores y ahorro. Se mantuvo el contrato de HU-12.
+
+### Criterios comprobados en Backend
+
+| Criterio | Resultado de ambas rutas |
+| --- | --- |
+| AC-HU-16-01 | Dos arroces y una leche. A sumó 30 y B 31 centavos. C tenía arroz a 5 y carecía de leche vigente, sin total. Ganó A con ahorro 1 y estado sufficient. |
+| AC-HU-16-02 | Con 500, 500 y 600 ganaron A y B con ahorro 100. Tras cambiar el precio de leche de C mediante PUT, tres mínimos de 500 y ahorro numérico 0. |
+| AC-HU-16-03 | Con un completo ganó solo ese supermercado. Sin completos no hubo ganadores. Ambos casos devolvieron insufficient y ahorro null. También se verificó la lista con líneas sin supermercados. |
+| AC-HU-16-04 | Lista vacía con estado empty, tres arreglos vacíos y ahorro null. No se consultaron supermercados ni precios. |
+| AC-HU-14-03 | Se completó la cobertura Backend de comparación. Otro consumidor obtuvo cuatro respuestas 404 NOT_FOUND idénticas byte a byte entre lista ajena e inexistente y ambas rutas. Solo se consultó la lista tras autenticar, sin acceder a productos, supermercados ni precios. |
+
+### Evidencias temporales
+
+- 75 respuestas HTTP verificadas contra Bun en puerto efímero y rs0 real. Se contaron 23 de preparación y cambios de datos, 22 de comparación en 11 pares con cuerpos idénticos byte a byte, 24 rechazos esperados, 2 regresiones explícitas y 4 respuestas de concurrencia (dos comparaciones y dos PUT). Las regresiones comprobaron extremos y ahorro unitario de HU-12 y HU-13 y detalle y líneas de HU-14 y HU-15. Las altas de listas y líneas y el PUT de cantidad también utilizaron la API.
+- Se comprobaron 401 para visitantes, 403 para admin, 405 con Allow GET y 400 para cuerpos GET, ids inválidos, parámetros omitidos, repetidos y adicionales, incluidos producto, categoría, supermercado y fechas. Se verificaron faltantes múltiples en orden de lista y tiendas creadas en orden inverso al desempate.
+- Con reloj inyectado a las 04:59:59 UTC del 15 de diciembre, el filtro incluyó hasta el día 14 de Panamá. Se prepararon dos observaciones futuras directamente en la base aislada. Cargar después un precio anterior no desplazó al vigente. Reemplazar el arroz de A a 9 dejó total 28 y eliminar ese vigente recuperó el anterior a 12 y total 34.
+- Seis comprobaciones directas separadas de HTTP. Índice de 2000 precios, máximo exacto de 1000 × 10000 × 100000000 = 10¹⁵ centavos, ahorro exacto de 999999990000000, 1000 faltantes sin total, conservación de entradas y empate estable con ahorro cero.
+- La monitorización de comandos confirmó una sola agregación en cada una de las 22 comparaciones exitosas no vacías, incluidas las dos concurrentes. Se comprobaron ids en lote, fecha, orden de lecturas, misma sesión y número de transacción, snapshot y confirmación majority. En los 11 pares se compararon los documentos antes y después, incluidas revisiones. No hubo escrituras de comparación ni consultas individuales por producto o tienda.
+- Para cada intercalación se interceptó temporalmente findOne de la lista en el proceso de prueba. Tras obtenerla y antes de consultar precios se completó un PUT real en otra sesión. Se restauró el método y se verificaron los documentos, permitiendo solo los cambios de la escritura preparada.
+  - GET directo conservó los tres totales de 500 mientras la leche de A pasó de 480 a 481. La siguiente comparación mostró B y C a 500, A a 501 y ahorro 1.
+  - Store-ranking conservó esos totales durante el cambio de dos a tres arroces. La siguiente comparación mostró C a 505, B a 510, A a 511 y ahorro 6.
+
+### Incidencias y validación
+
+- El contenedor MongoDB estaba detenido y el puerto rechazó la conexión. Se inició el contenedor existente sin alterar la configuración. El monitor temporal interpretó inicialmente el orden de MongoDB como objeto en lugar de Map. Se corrigió el monitor y se excluyó la ejecución parcial de 10 respuestas. No se detectaron defectos funcionales en la ejecución completa.
+- Se cerraron los servidores y conexiones temporales. Se eliminaron únicamente las dos bases aleatorias creadas tras verificar nombre, colecciones e identificadores. MongoDB MCP confirmó solo admin, config y local. El contenedor quedó saludable y rs0 en PRIMARY con health 1.
+- `bun run typecheck` en backend y `git diff --check` dieron código 0. `bun test` en raíz devolvió código 1, `No tests found!`, cero pruebas automatizadas ejecutadas. Se revisó `git status --short`. Comprobaciones temporales con usuarios y tokens de prueba generados en memoria. El límite monetario se verificó directamente en memoria. Pendientes revisión humana de Diego, Frontend y QA formal. Sin staging, commit, publicación ni PR.
+
+### Reproducción parcial en PowerShell
+
+Usar API_URL terminada en /api, CONSUMER_TOKEN de prueba y LIST_ID de una lista propia con datos estables entre lecturas.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
+$direct = Invoke-RestMethod -Headers $headers -Uri "$env:API_URL/lists/$env:LIST_ID/compare"
+$ranking = Invoke-RestMethod -Headers $headers -Uri "$env:API_URL/dashboard/store-ranking?listId=$env:LIST_ID"
+if (($direct | ConvertTo-Json -Depth 8 -Compress) -cne ($ranking | ConvertTo-Json -Depth 8 -Compress)) {
+    throw 'Resultados diferentes'
+}
+$direct | ConvertTo-Json -Depth 8
+```

@@ -11,7 +11,7 @@ import { categoryRoutes, productRoutes } from "./routes/catalog";
 import { storeRoutes } from "./routes/stores";
 import { priceRoutes } from "./routes/prices";
 import { compareRoute } from "./routes/compare";
-import { listRoutes } from "./routes/lists";
+import { listRoutes, storeRankingRoute } from "./routes/lists";
 import type { JwtConfig } from "./utils/jwt";
 import { healthRoute } from "./routes/health";
 import { AppError, errorResponse } from "./utils/errors";
@@ -47,6 +47,14 @@ export function createApp({ db, corsOrigin, jwt, now = () => new Date() }: Depen
   app.route("/api/stores", storeRoutes(db, auth));
   app.route("/api/prices", priceRoutes(db, auth, now));
   app.route("/api/lists", listRoutes(db, auth, now));
+  app.all(
+    "/api/dashboard/store-ranking",
+    requireMethod("GET"),
+    auth,
+    requireRole("consumer"),
+    noBody,
+    storeRankingRoute(db, now),
+  );
   app.all(
     "/api/compare/:productId",
     requireMethod("GET"),
