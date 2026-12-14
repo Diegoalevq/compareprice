@@ -972,3 +972,58 @@ $result | ConvertTo-Json -Depth 10
 ChatGPT revisó estáticamente los diez archivos de Auditoria-HU17.txt, incluidos seguridad, filtros, fechas, cálculos, reutilización, snapshot y alcance. No identificó defectos bloqueantes ni pidió correcciones. Codex cotejó el diff y los tres archivos nuevos con el material auditado. Las 56 respuestas HTTP y las ocho comprobaciones directas corresponden a la ejecución temporal previa de Codex. La QA formal sigue pendiente.
 
 El director aprobó la implementación Backend y autorizó staging, un commit, push y creación del PR de HU-17. La integración requiere aprobación humana posterior.
+
+## 2026-12-14 — Backend — Cierre de HU-17 (#20)
+
+GitHub MCP y Git confirmaron que el [PR #43](https://github.com/Diegoalevq/compareprice/pull/43) se integró en develop mediante el merge commit `e35474f67511eaf1ccebdbb7b7cfb1d8194f5e06`, con el commit aprobado `2c99965807d1aa470def12b3365c6b872d5edc4f` como segundo padre. ChatGPT realizó la auditoría estática y el director aprobó la implementación y posteriormente la integración.
+
+GitHub MCP devolvió HTTP 403 tanto al crear el PR como al fusionarlo. El director concedió dos autorizaciones excepcionales independientes para usar GitHub CLI en esas operaciones. Se conservó la rama de origen y el historial, sin opciones administrativas, squash ni rebase. Los Issues #20 y #21 siguen abiertos. Frontend y QA formal pendientes.
+
+## 2026-12-14 — Backend — HU-18 (#21), gráficos históricos y variación
+
+- Encargo de Diego. Completar los destacados del dashboard y verificar en Backend las series históricas y variaciones ya disponibles en HU-17. BR-05, BR-11, BR-14 y BR-24 a BR-28. OpenAI Codex (GPT-6), skill backend, GitHub MCP, MongoDB MCP en lectura, Git, PowerShell, Bun, Hono, Zod y driver oficial de MongoDB. Se creó `feat/backend-dashboard-top-changes` desde develop limpio y sincronizado en el merge de HU-17. Sin rama ni PR abierto duplicado detectados. No se usó GitHub CLI para HU-18.
+- GET `/api/dashboard/top-changes` devuelve exclusivamente `{increases:Change[],decreases:Change[]}`, con `Change = {product,store,changePercent}`. Solo consumer autenticado. Comparte con Summary el manejador dashboardRoute, dashboardQuery y readSummary. Aplica conjuntamente productId, categoryId, storeId, from y to. Rechaza rangos invertidos antes del cálculo, captura una vez el día de Panamá y excluye fechas futuras.
+- Se reutiliza la lectura secuencial de dashboardSnapshot en runTransaction con primary, snapshot y majority. No hay petición HTTP interna ni segunda lectura de precios. La proyección pura exportada buildChanges recibe el Summary construido mediante groupPoints, buildSeries, summarizePoints, changePercent y los serializadores públicos existentes. Se decidió reutilizar el resumen completo para mantener una sola implementación, aunque también se construyen barras e indicadores que no se envían en Changes.
+- Solo entran pares con serie sufficient y porcentaje redondeado distinto de cero. Se descartan null, cero y cambios redondeados a cero. Se ordenan arreglos nuevos por porcentaje descendente en aumentos y ascendente en reducciones. El orden estable conserva el desempate de Summary por producto y luego tienda, ambos por nameKey binario e id ascendente. Máximo cinco por signo, sin promedios.
+
+### Criterios comprobados en Backend
+
+| Criterio | Evidencia HTTP |
+| --- | --- |
+| AC-HU-18-01 | En enero de 2025 se recuperaron exactamente siete puntos, cargados fuera de orden y sin incluir la observación anterior. Arroz A 300/350/400 (+33,33 %), arroz B 400/300 (−25 %) y pasta A 200/250 (+25 %), las tres series sufficient. Changes devolvió arroz A y pasta A en ese orden y arroz B como única reducción. |
+| AC-HU-18-02 | Arroz A el 15 de enero devolvió un punto de 350, insufficient y porcentaje null. Ambos arreglos de Changes vacíos. |
+| AC-HU-18-03 | Febrero sin registros devolvió exactamente `{"status":"noData","totals":null,"products":[]}` y `{"increases":[],"decreases":[]}`. |
+| AC-HU-18-04 | Ambos endpoints devolvieron 400 INVALID_RANGE sin lecturas comerciales. La comprobación directa y el orden de ejecución de readSummary confirmaron la salida antes del reloj, la transacción y los cálculos. |
+
+### Evidencias temporales y validación
+
+- 64 respuestas HTTP verificadas en el servidor Bun local de prueba y MongoDB rs0. 18 de preparación, 4 de Summary, 21 de Top Changes fuera de la intercalación, 14 rechazos esperados, 1 preflight CORS, 3 regresiones adicionales, 2 respuestas concurrentes (GET y PUT) y 1 DELETE de precio. Se usaron identidades de prueba generadas en memoria.
+- Se comprobaron 401, 403, 405 con Allow GET, GET con cuerpo, parámetros desconocidos, repetidos, vacíos e inválidos y preflight 204. Se verificaron filtros individuales y combinados, extremos inclusivos, rangos abiertos, ausencia de rango, periodo futuro, ids sin coincidencia, cruce incompatible y producto sin registros. El reloj a las 04:59:59 UTC del 15 de diciembre conservó el día 14 de Panamá y excluyó una observación futura preparada directamente.
+- Para comprobar el límite se prepararon directamente 36 observaciones de seis productos en tres tiendas. De siete aumentos y ocho reducciones elegibles se obtuvieron +80, +60, +50, +50, +50 y −90, −70, −50, −50, −50 %. Se contrastaron los pares y porcentajes con Summary, el orden de productos y tiendas en empates tras redondear y la forma pública de Product y StoreRef con marca y presentación. Se cubrieron también resultados de un solo signo y ausencia de cambios elegibles.
+- Ocho comprobaciones directas separadas del recuento HTTP. Entrada congelada sin mutaciones, empate redondeado en el quinto puesto de cada signo (dos comprobaciones), exclusión de cero exacto y redondeado, exclusión de insufficient y noData, ausencia de registros, uso del porcentaje de la serie sin recalcular y validación anticipada del rango.
+- Se monitorizaron las 22 consultas exitosas de Top Changes, incluida la concurrente. En 17 se emitió un único find de precios por lote y en cinco se omitió por selección vacía o periodo futuro. Se verificaron orden secuencial, sesión y transacción compartidas, snapshot, confirmación majority y orden binario. Sin N+1 ni escrituras de las consultas. Se compararon documentos y revisiones antes y después de los bloques de solo lectura.
+- Se interceptó temporalmente el cursor tras leer supermercados y antes de enviar la consulta de precios. Un PUT real en otra sesión confirmó la corrección de 400 a 150 en el último precio de arroz A. La consulta en curso conservó +33,33 % y la siguiente mostró −50 %. Al eliminar ese registro mediante API, el último precio pasó a 350 y la variación a +16,67 %. Se restauró el método en finally.
+- Regresiones satisfactorias de HU-11 (series idénticas), HU-12 (extremos 300 y 400, ahorro 100), HU-16 (ganador con total 600, ahorro 200 y tienda incompleta) y HU-17 (dos productos, dos tiendas con datos, siete registros, barras y extremos independientes de arroz 300–400 y pasta 250–250).
+- Sin incidencias funcionales ni correcciones requeridas durante las comprobaciones. Se cerraron el servidor y las conexiones temporales. Se verificaron nombre aleatorio, colecciones e identificadores antes de eliminar únicamente la base propia. MongoDB MCP confirmó su ausencia. rs0 terminó en PRIMARY con health 1.
+- Typecheck de backend y git diff --check dieron código 0. Bun Test en raíz devolvió código 1, `No tests found!`, cero pruebas automatizadas permanentes ejecutadas. Se revisaron git status --short y git diff --stat. Las verificaciones temporales cubren Backend. Pendientes auditoría estática, aprobación humana de Diego, representación visual y aceptación integral de Frontend y QA. Sin staging, commit, push ni PR.
+
+### Reproducción parcial en PowerShell
+
+Usar API_URL terminada en /api, CONSUMER_TOKEN de prueba y CATEGORY_ID de la categoría preparada para AC-HU-18-01.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
+$filters = "categoryId=$env:CATEGORY_ID&from=2025-01-01&to=2025-01-31"
+$summary = Invoke-RestMethod -Uri "$env:API_URL/dashboard/summary?$filters" -Headers $headers
+$changes = Invoke-RestMethod -Uri "$env:API_URL/dashboard/top-changes?$filters" -Headers $headers
+if ($summary.totals.recordCount -ne 7 -or $changes.increases.Count -ne 2 -or $changes.decreases.Count -ne 1) {
+    throw 'Recuento inesperado'
+}
+$changes | ConvertTo-Json -Depth 6
+```
+
+### Auditoría y autorización de HU-18 (#21)
+
+Tras la verificación local independiente mediante PowerShell, ChatGPT revisó estáticamente los cuatro archivos de Auditoria-HU18.txt. La revisión cubrió seguridad, reutilización, filtros, ordenamiento estable, desempates, límite de cinco por signo, exclusión de null y cero e inmutabilidad. No identificó defectos bloqueantes ni correcciones requeridas. Codex confirmó que el diff completo coincidía con el auditado antes de añadir este registro.
+
+Las 64 respuestas HTTP y las ocho comprobaciones directas corresponden a la ejecución temporal previa de Codex. La QA formal sigue pendiente. El director aprobó la implementación Backend y autorizó staging, un commit, push y creación del PR. La integración requiere aprobación posterior.
