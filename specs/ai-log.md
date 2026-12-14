@@ -678,3 +678,35 @@ Diff incremental exacto del lector frente al contenido recuperado antes de esta 
 -  const tail = body.subarray(stop + end.length + 2);
 +  const tail = body.subarray(skipPadding(body, close + 2));
 ```
+
+## 2026-12-14 · Cierre Backend HU-10 (#13)
+
+GitHub MCP confirmó la integración del [PR #36](https://github.com/Diegoalevq/compareprice/pull/36) en develop. Git confirmó que el commit del agente `b12b7e954c870368214e82bb3a9121caef8e88b3` es el segundo padre de `54513e6de61cceef791be6e19b1644bba453e91b`, coincidente con develop remoto y la base de HU-11.
+
+## 2026-12-14 · Backend · Historial de precios (#14)
+
+- **Encargo.** OpenAI Codex (GPT-6), skill backend, GitHub MCP, MongoDB MCP de lectura, Git, PowerShell, Bun, Docker y MongoDB rs0. Implementar exclusivamente GET /api/products/:id/history en feat/backend-price-history para el [Issue #14](https://github.com/Diegoalevq/compareprice/issues/14). Dependencia HU-09. BR-05, BR-11, BR-13, BR-14, BR-24, BR-25 y BR-26.
+- **Consulta.** Solo consumer. Se reutilizan autorización, idSchema, range con day, noBody, requireMethod y serialización del producto. Se extrajo serializeStoreRef para compartir id y nombre públicos con la serialización de tiendas. El servicio comprueba el rango recibido antes de acotar el extremo superior a hoy en America/Panama, capturado una vez antes de runTransaction. Se filtra por producto, tienda opcional y extremos inclusivos. Se consultan producto, tiendas y precios secuencialmente con la misma sesión en el primario, snapshot y majority. Sin cambios en transaction.ts ni escrituras del historial.
+- **Funciones puras.** groupPoints separa cada par producto y tienda. summarizePoints ordena una copia por día, conserva huecos y distingue noData, insufficient y sufficient. changePercent usa BigInt para dividir la magnitud de la diferencia multiplicada por 10000 entre el primer importe. Suma uno si el doble del residuo alcanza el divisor y restituye el signo antes de convertir las centésimas a porcentaje. Sin cero negativo ni resultados derivados persistidos.
+- **AC-HU-11-01.** Tras ingresar los días 5, 3 y 1 de mayo de 2025 en ese orden, la consulta inclusiva del 1 al 3 devolvió solo 1 y 3, con 200 y 250 centavos y variación del 25 %.
+- **AC-HU-11-02 y 03.** Intervalo invertido produjo 400 INVALID_RANGE sin serie. Una tienda existente sin observaciones devolvió points vacío, noData y changePercent null. Un filtro de tienda inexistente devolvió 200 con series vacío. Aviso visual pendiente de Frontend.
+- **HTTP.** 57 respuestas verificadas, incluidas preparación y regresiones. Se comprobaron varias tiendas en orden binario, una sin datos, otro producto, subidas, bajadas, igualdad, punto único, intervalos abiertos, futuros y sin filtros. Una observación futura insertada directamente en la base aislada quedó excluida. Se verificaron 401 de visitante, 403 de admin, 404 de producto ausente, ids y fechas inválidos, consultas repetidas o desconocidas, GET con cuerpo y métodos indebidos con Allow GET. Pasaron las regresiones de catálogo y precios manuales, incluida la retirada de una observación.
+- **Consistencia.** Se monitorizó la secuencia de lecturas y commit en una sola transacción. Las instantáneas antes y después de las consultas coincidieron, incluidas las revisiones. En otra lectura se intercaló un POST real de HU-09 tras leer el producto y antes de consultar las tiendas y precios. La sustitución se confirmó con el mismo id. La instantánea en curso conservó 250 centavos el día 3. La consulta siguiente leyó 300 y calculó 50 % del 1 al 3.
+- **Verificación directa.** 19 comprobaciones satisfactorias fuera de HTTP, 13 de cálculo y seis de separación, orden, conservación de entradas y estados. Se incluyeron mitades positivas y negativas de 3,125 % y 0,005 %, los extremos de 1 y 100000000 centavos y ausencia de cero negativo con Object.is.
+- **Estado.** Sin incidencias funcionales detectadas. Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!`, cero pruebas automatizadas. Git status --short mostró dos archivos nuevos y cinco modificados sin staging. Se verificó la identidad de la base temporal antes de eliminarla. MongoDB MCP mostró solo admin, config y local. Pendientes revisión y aprobación de Diego, Frontend y QA. Sin commit, push, PR, cambios en Issues ni avance a HU-12.
+
+### Reproducción parcial en PowerShell
+
+Desde la raíz con una API de prueba y observaciones preparadas el 1, 3 y 5 de mayo de 2025. Configurar en privado API_URL con el prefijo hasta /api, PRODUCT_ID, STORE_ID y CONSUMER_TOKEN.
+
+```powershell
+Push-Location backend
+try { bun run typecheck } finally { Pop-Location }
+bun test
+git diff --check
+git status --short
+$headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
+$url = "$env:API_URL/products/$env:PRODUCT_ID/history"
+Invoke-RestMethod -Headers $headers -Uri "${url}?storeId=$env:STORE_ID&from=2025-05-01&to=2025-05-03" | ConvertTo-Json -Depth 6
+Invoke-RestMethod -Headers $headers -Uri "${url}?storeId=$env:STORE_ID&to=2024-12-31" | ConvertTo-Json -Depth 6
+```
