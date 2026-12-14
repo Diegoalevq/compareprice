@@ -13,7 +13,7 @@ export const productSchema = z.strictObject({
 });
 
 export const productQuery = z.strictObject({
-  q: z.string().trim().refine(lengthBetween(0, 180)).optional(),
+  q: z.string().regex(/^\P{Cc}*$/u).trim().refine(lengthBetween(0, 180)).optional(),
   categoryId: idSchema.optional(),
 });
 

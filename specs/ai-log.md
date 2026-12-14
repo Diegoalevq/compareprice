@@ -309,3 +309,17 @@ Para comprobar el CRUD en aislamiento, preparar el ejemplo de «Reproducción lo
       (await request("DELETE", item)).status, (await request("GET", item)).status,
       (await request("DELETE", path + "/" + categoryId)).status);
 ```
+
+## 2026-12-14 · Cierre de Backend HU-05 (#8)
+
+GitHub MCP confirmó el [PR #31](https://github.com/Diegoalevq/compareprice/pull/31) integrado en `develop`. Git verificó la integración `4b4b29005b203c3da98b5b052f4bffcc97574c8d` con el commit del agente `f52210d` como segundo padre. El director autorizó la publicación. El Issue #8 sigue abierto para Frontend y QA.
+
+## 2026-12-14 · Backend · Consulta del catálogo (#9)
+
+- **Encargo.** OpenAI Codex (GPT-6), skill `backend`, GitHub MCP, MongoDB MCP de lectura, PowerShell, Git, Bun y MongoDB rs0. Verificar BR-05, BR-06 y BR-07 en `feat/backend-catalog-query` para el [Issue #9](https://github.com/Diegoalevq/compareprice/issues/9). Se reutilizaron los GET de colección y detalle de categorías y productos de HU-04 y HU-05.
+- **Decisión técnica.** La auditoría de HU-05 señaló que `q` se define como string y admitía controles. Se reprodujo la aceptación previa de U+0000, U+0009, U+000A y U+0085. Como medida de robustez solicitada se añadió únicamente `.regex(/^\P{Cc}*$/u)` antes de `trim()` en `backend/src/schemas/catalog.ts`. Se conservan el vacío, los espacios ordinarios, el máximo de 180 puntos tras recortar y la consulta literal con includes. Solo se modificaron ese archivo y esta bitácora.
+- **AC-HU-06-01.** Un consumer autenticado encontró Arroz blanco y Pan blanco al buscar BLANCO. La categoría de arroz por sí sola y combinada con BLANCO devolvió únicamente Arroz blanco.
+- **AC-HU-06-02.** Sin coincidencias se obtuvo 200 con un array vacío. Al quitar ambos filtros se recuperaron los dos productos. El aviso visual y la interacción con los controles quedan pendientes de Frontend.
+- **Verificación.** En la ejecución final se validaron 58 respuestas HTTP, 46 consultas de catálogo y 12 solicitudes de preparación y regresión. Listados y detalles para ambos roles, visitantes 401, subcadenas, mayúsculas, tildes, espacios, metacaracteres literales, intersección, categorías vacías e inexistentes, límites de 180 y 181 puntos Unicode y respuestas públicas sin campos internos. Trece consultas inválidas dieron 400 INVALID_INPUT, incluidas las de controles codificados, parámetros repetidos o desconocidos e id inválido. Por separado se verificó el rechazo de los 65 caracteres Cc en el esquema.
+- **Incidencias.** El comprobador temporal mezclaba eventos de transacción y ordenación y serializaba directamente el Map de ordenación del driver. Se corrigió en memoria y se repitió la serie. Se comprobó el orden binario de los resultados y el envío de nameKey e _id ascendentes para ambas colecciones. Los índices únicos impiden crear empates válidos de nameKey. Se verificaron la ausencia de mutaciones durante las consultas y la eliminación de las bases temporales tras validar su identidad. MongoDB MCP devolvió solo admin, config y local.
+- **Estado.** `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1 con `No tests found!`, cero pruebas automatizadas. `git status --short` mostró solo los dos archivos autorizados sin staging. El Issue #9 sigue abierto para Frontend y QA. Revisión y aprobación de Diego pendientes. Sin commit, push, PR ni cambios en Issues.
