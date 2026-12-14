@@ -185,3 +185,37 @@ GitHub MCP confirmó la integración del [PR #27](https://github.com/Diegoalevq/
 - **Comprobaciones manuales.** Salud 200, registro 201, consumer y admin temporal 200 con correo normalizado. Web Crypto verificó ambas firmas sobre el texto hexadecimal de la clave temporal. Se comprobaron los campos públicos, HS256, solo sub/iat/exp y duración de 3600 segundos. Contraseña incorrecta, correo inexistente y contraseñas incorrectas de 1 y 128 puntos dieron exactamente el mismo 401. La instrumentación en memoria contó un hash al importar, otro por registro y seis verificaciones para seis intentos válidos. El administrador se preparó por separado. Sin mutaciones de usuarios.
 - **Errores y límites.** Contraseña vacía o de 129 puntos, correo inválido, campo extra, JSON inválido, array y consulta dieron 400. Origen ajeno 403, método incorrecto 405 con Allow POST, solicitud combinada 11 con 429 y Retry-After, cliente desconectado 500 genérico. En la primera comprobación de rechazo de role se omitió ese campo y se obtuvo 409 por duplicado. Se corrigió la solicitud y se repitió la serie con 400 para role. Se comprobó la identidad y eliminación de ambas bases temporales. MongoDB siguió en ejecución.
 - **Validación y pendientes.** `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1 con `No tests found!`, cero pruebas ejecutadas. La suite formal queda para QA. Para reutilizar el ejemplo de HU-01 con la nueva firma de createApp, añadir la opción `jwt: { secret: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"), expiresIn: 3600 }` solo en esa comprobación local sin login. Sin HU-03 ni seed. Revisión, aprobación y correcciones pendientes de Diego. Sin staging, commit, push ni PR.
+
+## 2026-12-14 · Cierre de Backend HU-02 (#5)
+
+GitHub MCP confirmó el [PR #28](https://github.com/Diegoalevq/compareprice/pull/28) integrado en `develop`. Git identificó la integración `743eafa3430af8013f79217d0ddb8567b9a5d540` con el commit del agente `9740d6e` como segundo padre. El director autorizó el commit, la publicación y la creación del PR. El Issue #5 sigue abierto para Frontend y QA.
+
+## 2026-12-14 · Backend · Autenticación y autorización por rol (#6)
+
+- **Encargo y herramientas.** OpenAI Codex (GPT-6), skill `backend`, GitHub MCP, MongoDB MCP de lectura, PowerShell, Git, Docker Compose y Bun 1.3.11. En `feat/backend-auth`, implementar verificación de JWT, autenticación, permisos por rol y GET /api/auth/me para HU-03. Se confirmó abierto el [Issue #6](https://github.com/Diegoalevq/compareprice/issues/6), MongoDB saludable y el primario escribible de rs0.
+- **Archivos y seguridad.** En `backend/src/`, se creó `middleware/auth.ts` con `authenticate`, `requireRole` y contexto tipado. Se actualizaron `app.ts`, `db/users.ts`, `routes/auth.ts`, `utils/errors.ts` y `utils/jwt.ts`. Se extrajo de `routes/health.ts` la comprobación de cuerpo ausente a `middleware/input.ts` para compartirla. Se actualizó esta bitácora. Cada solicitud protegida exige una sola credencial Bearer y consulta por ObjectId con proyección de los cinco campos públicos. La cuenta y el rol proceden de MongoDB. Se reutiliza la serialización de registro y login.
+- **Reloj.** Se inspeccionaron el código y los tipos de Hono 4.13.26. Su helper usa `Date.now()` para los controles temporales. Se conserva `verify` con HS256 y la misma clave de firma. Mediante sus opciones se trasladaron las comprobaciones temporales al reloj inyectado. Zod estricto admite solo sub hexadecimal de 24 caracteres en minúsculas, iat y exp enteros seguros. Rechaza también nbf. Se exige la duración configurada de 3600 segundos e `iat <= ahora < exp` sin tolerancia.
+- **HTTP real.** La ejecución final completó 47 comprobaciones manuales con Bun en puerto local y base aislada. Salud 200, registro 201, login y perfil 200 para ambos roles. Solo id, name, email, role y createdAt en el perfil. Se obtuvo el mismo 401 UNAUTHORIZED para cabeceras ausentes, múltiples o malformadas, firma alterada, otra clave, HS384, tiempos inválidos, claims ausentes, adicionales o de tipo o valor inválido, rol persistido desconocido y cuenta eliminada. Con tokens firmados y relojes de 2010 y 2040 se comprobó la independencia del reloj real. Se aceptaron la emisión exacta y el último milisegundo antes de exp. Se rechazó la expiración exacta.
+- **Estado y errores.** El mismo token reflejó el cambio de rol en la siguiente consulta. Consulta o cuerpo indebidos dieron 400, CORS 403, ruta desconocida 404 y método incorrecto 405 con Allow GET. Al desconectar solo el cliente de prueba, una identidad firmada produjo 500 INTERNAL_ERROR y un token inválido 401. Tras reconectar se recuperó el 200.
+- **Autorización aislada.** Siete comprobaciones en Hono en memoria. Visitante en ruta administrativa 401. Consumer en administrativa y admin en exclusiva de consumer recibieron 403. Cada rol accedió a su propia ruta y ambos a la compartida. Cuatro ejecuciones permitidas del handler y cero en los tres rechazos. Sin rutas de prueba en la aplicación real.
+- **Incidencia y corrección.** El cliente HTTP temporal agotó la espera del cierre del socket durante el primer envío de GET con cuerpo. Se ajustó el cliente para leer la respuesta según Content-Length y se repitió la serie completa. Se verificó la identidad de cada base temporal antes de eliminarla y su ausencia tras la limpieza. MongoDB quedó activo.
+- **Revisión local.** `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1 con `No tests found!`, cero pruebas ejecutadas. Se revisaron el diff y el middleware nuevo. Solo cambios locales en backend/src y esta bitácora, sin staging, commit, push, PR ni cambios en Issues.
+- **Alcance y decisión humana.** BR-02 y BR-03 se comprobaron en el perfil. Para BR-04 y BR-05 se comprobó el control por rol en aislamiento. AC-HU-03-01, 02 y 03 quedan pendientes de validación integral con admin del seed, mantenimiento de catálogo, establecimientos, precios, importación y acceso a listas por propietario. Faltan la suite formal de QA y la revisión, aprobación y posibles correcciones de Diego. No se inició HU-04.
+
+### Repetir la consulta de perfil sin mostrar credenciales
+
+En el ejemplo de PowerShell «Comprobación manual reproducible de HU-01» de esta bitácora, cambiar las dos apariciones de `cp_hu01_` por `cp_hu03_` y sustituir el bloque entre `await createIndexes(tables);` y el primer `} finally {` por el siguiente código. Conservar la preparación y limpieza de la base aislada. Se verificaron 201, 200, 200 y la ausencia final de la base.
+
+```js
+    const jwt = { secret: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"), expiresIn: 3600 };
+    const app = createApp({ db, jwt, corsOrigin: "http://localhost:5173" });
+    const body = JSON.stringify({ email, password: crypto.randomUUID() });
+    const post = { method: "POST", headers: { "Content-Type": "application/json" }, body };
+    const registration = await app.request("/api/auth/register", post);
+    const login = await app.request("/api/auth/login", post);
+    const session = await login.json();
+    const me = await app.request("/api/auth/me", {
+      headers: { Authorization: "Bearer " + session.token }
+    });
+    console.log(registration.status, login.status, me.status);
+```
