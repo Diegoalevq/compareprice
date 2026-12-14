@@ -1,8 +1,10 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import type { Db } from "mongodb";
 import { requireRole, type AuthEnvironment } from "../middleware/auth";
-import { noBody, noQuery, requireMethod } from "../middleware/input";
+import { noBody, noQuery, readJson, requireMethod } from "../middleware/input";
+import { itemSchema, quantitySchema } from "../schemas/lists";
 import { listService } from "../services/lists";
+import { AppError } from "../utils/errors";
 import { catalogId, readName } from "./catalog";
 
 export function listRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>, now: () => Date) {
@@ -26,5 +28,28 @@ export function listRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>, now
   });
   routes.delete("/:id", noBody, async (c) =>
     c.json(await lists.remove(c.get("user")._id, catalogId(c.req.param("id")))));
+
+  routes.all("/:id/items", requireMethod("POST"), auth, consumer, noQuery, async (c) => {
+    const id = catalogId(c.req.param("id"));
+    const input = itemSchema.safeParse(await readJson(c.req.raw));
+    if (!input.success) throw new AppError("INVALID_INPUT");
+    const { productId, quantity } = input.data;
+    return c.json(await lists.addItem(c.get("user")._id, id, catalogId(productId), quantity));
+  });
+
+  const line = "/:id/items/:productId";
+  routes.all(line, requireMethod("PUT", "DELETE"), auth, consumer, noQuery);
+  routes.put(line, async (c) => {
+    const id = catalogId(c.req.param("id"));
+    const productId = catalogId(c.req.param("productId"));
+    const input = quantitySchema.safeParse(await readJson(c.req.raw));
+    if (!input.success) throw new AppError("INVALID_INPUT");
+    return c.json(await lists.setQuantity(c.get("user")._id, id, productId, input.data.quantity));
+  });
+  routes.delete(line, noBody, async (c) => {
+    const id = catalogId(c.req.param("id"));
+    const productId = catalogId(c.req.param("productId"));
+    return c.json(await lists.removeItem(c.get("user")._id, id, productId));
+  });
   return routes;
 }
