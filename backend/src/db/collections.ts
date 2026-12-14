@@ -47,7 +47,7 @@ interface Item {
   quantity: number;
 }
 
-interface ShoppingList {
+export interface ShoppingList {
   _id: ObjectId;
   userId: ObjectId;
   name: string;
