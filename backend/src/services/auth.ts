@@ -4,14 +4,7 @@ import { findUserByEmail, insertUser } from "../db/users";
 import type { LoginInput, RegisterInput } from "../schemas/auth";
 import { AppError } from "../utils/errors";
 import { issueToken, type JwtConfig } from "../utils/jwt";
-
-function hashPassword(password: string) {
-  return Bun.password.hash(password, {
-    algorithm: "argon2id",
-    memoryCost: 65536,
-    timeCost: 2,
-  });
-}
+import { hashPassword } from "../utils/password";
 
 // El módulo se inicializa una vez antes de escuchar solicitudes.
 const dummyHash = await hashPassword(crypto.randomUUID());

@@ -15,6 +15,8 @@ const environment = z.object({
   }),
 });
 
+export const mongoUri = environment.shape.MONGODB_URI;
+
 export class ConfigurationError extends Error {}
 
 export function readEnvironment(source: NodeJS.ProcessEnv) {
