@@ -1090,3 +1090,26 @@ Cuatro escenarios dirigidos de Codex en cuatro bases temporales de rs0, todos sa
 Los ocho archivos pasaron la decodificación UTF-8 estricta. Bun devolvió «Lácteos» y «Configuración». El informe UTF-8 con BOM ya contenía los caracteres incorrectos, reproducidos al interpretar los bytes UTF-8 como Windows-1252, página predeterminada de Windows PowerShell 5.1 en este equipo. Para generar informes, leer las fuentes con Get-Content -Encoding UTF8. Se conservaron los textos y datos originales.
 
 Typecheck de Backend y git diff --check con código 0. Bun Test en raíz con código 1, `No tests found!`, cero pruebas permanentes ejecutadas. Sin repetir las 34 respuestas HTTP. Se restauró la instrumentación, se cerraron las conexiones y se verificaron nombre, colecciones e ids antes de retirar las cuatro bases propias y confirmar su ausencia. rs0 terminó PRIMARY con salud 1. Sin cambios en compareprice. Pendientes segunda auditoría estática y aprobación de Diego.
+
+## 2026-12-14 · Frontend · #47 · Infraestructura inicial
+
+OpenAI Codex (GPT-6), skill `frontend`. Diego creó el Issue y la rama `feat/frontend-foundation`. GitHub MCP confirmó #47 abierto. Árbol inicialmente limpio, HEAD y develop en `cab1df9b81f20a2d8b3674d0a3cb1a57133ab0df`. Solicitud de preparar la SPA y comprobar la conexión real sin adelantar historias funcionales ni publicar cambios.
+
+### Antecedente retrospectivo de #45 aportado por Diego
+
+El director informó de la integración del PR #46 en develop, MongoDB 7 con rs0 saludable y dos ejecuciones idempotentes del seed con 538 documentos. Recuento final de 5 categorías, 30 productos, 3 supermercados con 6 sucursales, 499 precios, 1 administrador y 0 listas. Diego resolvió en privado la configuración local de JWT, expiración y origen CORS, sin cambios de código ni secretos versionados. Confirmó health, login administrativo y autenticación JWT mediante GET /api/auth/me y cerró #45. En #47 solo se repitió la consulta pública de health.
+
+### Cambios y decisiones
+
+- Modificados `package.json`, `frontend/package.json`, `bun.lock` y esta bitácora. Retirado `frontend/src/.gitkeep`. Bun incorporó react-router ^7.0.0 (7.18.7), @types/react ^19.0.0 (19.3.4) y @types/react-dom ^19.0.0 (19.3.0). Sin actualizar las versiones previas.
+- Creados en frontend `.env.example`, `index.html`, `tsconfig.json`, `vite.config.ts` y copia local ignorada `.env` solo con VITE_API_URL=http://localhost:3000/api. Plugins React y Tailwind, puerto 5173 estricto, TypeScript estricto y comprobación conjunta desde la raíz.
+- Creados bajo frontend/src `main.tsx`, `App.tsx`, `styles.css`, `groceries.svg`, `routes/AppRoutes.tsx`, `pages/Home.tsx`, `components/Connection.tsx`, `api/api.ts` y `types/api.ts`. Inicio y ruta desconocida con retorno. Diseño adaptable verde y neutro, ilustración propia, aviso académico, foco visible y estado anunciado. Comprobación al montar y a petición, con cancelación y descarte de respuestas obsoletas.
+- Fetch centralizado con base pública validada, rutas restringidas a la API, sin redirecciones, persistencia ni reintentos automáticos. Bearer y callback de 401 explícitos para peticiones protegidas. JSON, FormData y errores según contrato.
+
+### Verificaciones, incidencias y límites
+
+- Instalación desde raíz con `bun install --no-env-file` falló por acceso temporal (1). Bun indicó lectura automática de .env pese al parámetro. No se inspeccionaron valores privados. Desde frontend, `bun --no-env-file install` con permisos de caché terminó en 0. Vite solo recibió VITE_API_URL como variable personalizada en el módulo inspeccionado. Búsqueda de identificadores privados sin coincidencias en fuentes y dist.
+- `bun --no-env-file run typecheck` en raíz ejecutó ambos workspaces (0). El aislamiento bloqueó la resolución de la configuración por esbuild (1). Con acceso autorizado, `bun run build` (0, 43 módulos) y `bun run dev` (5173, salida voluntaria 0). GET / devolvió 200. GET /api/health devolvió 200 con status ok y origen permitido http://localhost:5173.
+- Edge en perfil temporal (0). Revisión de capturas de disponibilidad a 1366 × 850 y 390 × 844 sin desbordamiento horizontal. Tailwind generó CSS y el botón mostró rgb(8, 118, 75). DOM verificado para carga, 503 NOT_READY, fallo de red, recuperación manual, configuración inválida y ruta desconocida con retorno. Fallos simulados en el navegador.
+- Script temporal Node (0) con 13 solicitudes simuladas y rechazos previos a fetch. Incluyó prefijo, URL y rutas inválidas, JSON, FormData, respuesta vacía de colección, Bearer, 401, 409 con details, 503, respuestas inesperadas, red, escritura sin repetición y AbortError. Scripts, capturas y perfil retirados. Vite propio detenido. Sin cambios de Backend, Docker ni base habitual.
+- `bun --no-env-file test` en raíz devolvió `No tests found!` (1), cero pruebas permanentes ejecutadas. Diff revisado y `git diff --check` con salida 0. Sin staging, commit, push ni PR. Pendientes auditoría independiente, capturas del director, decisión y aprobación de Diego y publicación posterior por indicación suya.
