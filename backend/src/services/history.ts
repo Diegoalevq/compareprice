@@ -1,5 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
-import { collections, type Price } from "../db/collections";
+import { collections, type Price, type Store } from "../db/collections";
 import { historySnapshot } from "../db/history";
 import { runTransaction } from "../db/transaction";
 import type { HistoryQuery } from "../schemas/prices";
@@ -41,6 +41,16 @@ export function summarizePoints(observations: readonly Point[]) {
   return { points, changePercent: changePercent(first.priceCents, last.priceCents), status: "sufficient" } as const;
 }
 
+export function buildSeries(
+  id: ObjectId, stores: readonly Pick<Store, "_id" | "name">[], groups: ReadonlyMap<string, Point[]>,
+) {
+  return stores.map(entry => {
+    const store = serializeStoreRef(entry);
+    const points = groups.get(pairKey(id, entry._id)) ?? [];
+    return { store, ...summarizePoints(points) };
+  });
+}
+
 export async function readHistory(db: Db, id: ObjectId, query: HistoryQuery, now: () => Date) {
   const { from, to, storeId } = query;
   if (from && to && from > to) throw new AppError("INVALID_RANGE");
@@ -50,11 +60,5 @@ export async function readHistory(db: Db, id: ObjectId, query: HistoryQuery, now
   const tables = collections(db);
   const { product, stores, prices } = await runTransaction(db.client, session =>
     historySnapshot(tables, id, selected, from, end, session));
-  const groups = groupPoints(prices);
-  const series = stores.map(entry => {
-    const store = serializeStoreRef(entry);
-    const points = groups.get(pairKey(id, entry._id)) ?? [];
-    return { store, ...summarizePoints(points) };
-  });
-  return { product, series };
+  return { product, series: buildSeries(id, stores, groupPoints(prices)) };
 }

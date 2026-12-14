@@ -12,6 +12,9 @@ export const priceQuery = range.extend({
   storeId: idSchema.optional(),
 });
 
+export const dashboardQuery = priceQuery.extend({ categoryId: idSchema.optional() });
+export type DashboardQuery = z.infer<typeof dashboardQuery>;
+
 export const priceUpdate = z.strictObject({ priceCents });
 export const priceInput = priceUpdate.extend({ productId: idSchema, storeId: idSchema, date: day });
 
