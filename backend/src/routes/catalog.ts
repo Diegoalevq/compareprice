@@ -21,7 +21,7 @@ export function catalogId(value: string) {
   return new ObjectId(id.data);
 }
 
-async function readName(request: Request) {
+export async function readName(request: Request) {
   const input = namedSchema.safeParse(await readJson(request));
   if (!input.success) throw new AppError("INVALID_INPUT");
   return input.data.name;

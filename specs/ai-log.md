@@ -771,3 +771,41 @@ $result = Invoke-RestMethod -Headers $headers -Uri "$env:API_URL/compare/$env:PR
 $result | ConvertTo-Json -Depth 5
 if ($result.savingsCents -ne 65 -or $result.status -ne 'sufficient') { throw 'Ahorro inesperado' }
 ```
+
+## 2026-12-14 — Backend — HU-13 y HU-14 (#17)
+
+- Cierre Backend de HU-13 (#16). GitHub MCP confirmó la integración del [PR #39](https://github.com/Diegoalevq/compareprice/pull/39) en `develop`. El commit `aebb611` es el segundo padre del merge `cfd6b1aec425630f19375c5c32f2adf0544c800a`, punto de partida verificado en Git de `feat/backend-shopping-lists`.
+- Encargo de Diego para HU-14. Implementar y comprobar exclusivamente las cinco operaciones de listas personales del Issue #17. BR-03, BR-05, BR-18 y BR-20. OpenAI Codex (GPT-6), skill `backend`, GitHub MCP, MongoDB MCP en lectura, Git, PowerShell, Bun, driver oficial de MongoDB y Docker Compose.
+- GET y POST en `/api/lists`, GET, PUT y DELETE en `/api/lists/:id`. Solo consumer. La identidad procede de la autenticación. La colección se filtra por `userId` y se ordena por `createdAt` descendente e `_id` ascendente. El detalle, cambio de nombre y borrado filtran simultáneamente por propietario e identificador. `getOwned` permite comprobar propiedad antes de consultar otros recursos en futuras historias.
+- Reutilización de Named estricto, validación de identificadores y middleware de entrada. Se admiten nombres duplicados. El servidor asigna ObjectId, propietario, líneas vacías y fecha BSON del reloj inyectado. Solo se serializan id hexadecimal, nombre, líneas públicas y fecha UTC. Escrituras individuales atómicas sobre shoppingLists con los índices existentes. PUT usa `$set` únicamente sobre name y devuelve el documento actualizado. DELETE comprueba el recuento. Sin upsert, transacciones ni renovación de revisiones.
+
+### Evidencias temporales de HU-14
+
+- 80 respuestas HTTP verificadas contra el servidor Bun en puerto local efímero y MongoDB rs0. 13 de preparación y regresión de salud, autenticación, catálogo y precios, y 67 de listas. Estas últimas incluyen 49 rechazos dirigidos y 18 respuestas del ciclo de vida, incluida la carrera con PUT tardío.
+- AC-HU-14-01 comprobado en Backend. Crear Semana, cambiar a Mes y consultar detalle y colección conservó id, fecha y líneas vacías.
+- AC-HU-14-02 comprobado en Backend. Nombre vacío o de espacios devolvió 400 sin mutación. Tras DELETE, la colección propia quedó vacía.
+- AC-HU-14-03 comprobado para las operaciones disponibles. Dos consumidores con listas propias aisladas. GET de detalle, PUT y DELETE sobre lista ajena e inexistente devolvieron 404 NOT_FOUND con cuerpos idénticos byte a byte y sin mutaciones. Queda pendiente comprobar contenido en HU-15 y comparación en HU-16.
+- Se verificaron 401 para visitante y 403 para admin en las cinco operaciones, 405 con Allow en ambas rutas y 400 para identificadores inválidos, parámetros, cuerpos indebidos, tipos incorrectos, controles, 121 caracteres y campos adicionales incluidos userId, items y createdAt. Se aceptaron 120 puntos Unicode. Se comprobó el orden con empate temporal y nombres repetidos.
+- Una línea preparada directamente en la base aislada se conservó al renombrar. Borrar la lista con esa línea dejó intactos los documentos y revisiones de catálogo y precios. Se observaron los comandos enviados al driver y sus filtros. Al pausar PUT antes de findOneAndUpdate y completar DELETE primero, PUT devolvió 404 sin recrear la lista.
+- Tras comprobar nombre aleatorio, colecciones e identidades de los documentos se eliminó exclusivamente la base creada y se confirmó su ausencia. Docker requirió acceso al motor fuera del entorno restringido para consultar el estado. Contenedor saludable y rs0 con primario habilitado para escritura.
+- `bun run typecheck` en backend y `git diff --check` dieron código 0. `bun test` en raíz dio código 1, `No tests found!`, cero pruebas automatizadas ejecutadas. Las comprobaciones temporales no constituyen una suite permanente. Sin incidencias funcionales detectadas. Pendientes QA formal, Frontend y revisión y aprobación de Diego. Sin staging, commit, publicación ni PR.
+
+### Reproducción parcial en PowerShell
+
+Usar una API de prueba aislada con API_URL terminada en /api y CONSUMER_TOKEN de prueba en el entorno. El ejemplo elimina únicamente la lista recién creada.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
+$uri = "$env:API_URL/lists"
+$week = Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/json' -Body '{"name":"Semana"}'
+if ($week.id -notmatch '^[0-9a-f]{24}$') { throw 'Identificador inesperado' }
+$detail = "$uri/$($week.id)"
+try {
+    $month = Invoke-RestMethod -Method Put -Uri $detail -Headers $headers -ContentType 'application/json' -Body '{"name":"Mes"}'
+    if ($month.id -ne $week.id -or $month.createdAt -ne $week.createdAt -or $month.name -ne 'Mes' -or $month.items.Count -ne 0) { throw 'Cambio inesperado' }
+    Invoke-RestMethod -Uri $detail -Headers $headers
+    Invoke-RestMethod -Uri $uri -Headers $headers
+} finally {
+    Invoke-RestMethod -Method Delete -Uri $detail -Headers $headers
+}
+```
