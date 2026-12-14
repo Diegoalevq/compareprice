@@ -394,3 +394,149 @@ foreach ($token in @($env:CONSUMER_TOKEN, $env:ADMIN_TOKEN)) {
     }
 }
 ```
+
+## 2026-12-14 · Cierre Backend HU-08 (#11)
+
+GitHub MCP confirmó la integración del [PR #34](https://github.com/Diegoalevq/compareprice/pull/34) en develop. El commit del agente `0932962070d407e9f2dc22cc615e35d9dff83d85` es el segundo padre de `c4785fd2e1d43979585212b652c66ca3b988c23a`, verificado con Git y coincidente con develop remoto y el inicio de HU-09.
+
+## 2026-12-14 · Backend · Mantenimiento manual de precios (#12)
+
+- **Encargo.** OpenAI Codex (GPT-6), skill backend, GitHub MCP, MongoDB MCP de lectura, PowerShell, Git, Docker, Bun y driver mongodb 6.22.0. Implementar en `feat/backend-prices` el [Issue #12](https://github.com/Diegoalevq/compareprice/issues/12) según BR-03, BR-04, BR-08 y BR-11 a BR-15. Dependencias HU-05 y HU-07.
+- **Alcance.** GET y POST en `/api/prices`, PUT y DELETE en `/api/prices/:id`, solo para admin. Rutas, esquemas, persistencia, servicio y calendario separados. Se mantuvo serializePrice para las cascadas. Sin cambios en contratos, índices, dependencias ni rutas de importación, historial, comparación o dashboard.
+- **Validación.** Zod 4 estricto, centavos enteros de 1 a 100000000 sin coerción. Se comprobó el tipo BSON int. Día ISO de calendario real con exclusión de 0000. Se obtiene hoy con Intl.DateTimeFormat, America/Panama y el reloj inyectado una vez antes del bucle transaccional del POST. Se conserva el texto de cuatro cifras de año. Se admiten extremos futuros en consultas. GET aplica la intersección de ids y extremos inclusivos, distingue INVALID_INPUT de INVALID_RANGE y ordena por fecha descendente, producto y tienda ascendentes.
+- **Escrituras.** Cada intento usa la misma sesión y operaciones secuenciales. PUT y DELETE releen primero la observación. Se actualizan revisiones de producto y tienda, en ese orden, antes del precio. POST usa findOneAndUpdate por producto, tienda y día con upsert y retorno posterior. MongoDB genera el id en la inserción. lastErrorObject.updatedExisting distingue 201 de 200. Solo se asigna priceCents, incluso con importe idéntico. PUT conserva la clave y DELETE retira solo el id indicado. Se comprobó el orden con monitorización de comandos, snapshot y majority.
+- **AC-HU-09-01 y 02.** Se persistió un único registro de 215 centavos con las referencias correctas. Se rechazaron cero, negativos, fracciones, exceso, cadenas, nulos, campos adicionales, fechas futuras o inexistentes y referencias inválidas, incluida una sucursal como tienda. Los datos y revisiones se conservaron.
+- **AC-HU-09-03 y 04.** Con una observación anterior de 180 se sustituyeron 215 por 230 con respuesta 200 e id estable. Tras corregir el importe por PUT y eliminar el registro más reciente se comprobó por listado y consulta directa del máximo hasta hoy que seguía vigente el anterior de 180. No se persisten valores derivados.
+
+### Evidencia HTTP en rs0
+
+Las cinco series finales verificaron 299 respuestas HTTP. Incluyen preparación y regresiones repetidas. Las pausas y fallos inducidos se aplicaron en memoria al proceso de comprobación.
+
+| Serie | Respuestas | Evidencia |
+|---|---:|---|
+| Aceptación, límites y calendario | 68 | Importes extremos, BSON int, día bisiesto y paso de 04:59:59.500 a 05:00:00 UTC del 1 de marzo de 2040, PUT con campos de clave, renovación de ambos padres, PUT de tienda obsoleto con 409 y rollback de alta y sustitución |
+| Filtros, autorización y regresiones | 68 | Listado vacío, intersección, orden, rangos abiertos, futuros e invertidos, ids sin coincidencias, cuerpos y parámetros indebidos, 401 y 403 en los cuatro endpoints, 404, 405 y Allow. Salud, autenticación, consultas de categorías, productos y tiendas, CATEGORY_IN_USE, PRODUCT_IN_LIST y conservación de listas y sucursales |
+| Escrituras concurrentes e índice único | 36 | Seis pares POST simultáneos sin pausas, cada uno con 201 y 200, un id y un documento con el último importe confirmado. POST frente a PUT con ambos órdenes de resolución. Colisiones inducidas en el índice real |
+| Carreras con padres | 101 | Doce intercalados HTTP controlados entre POST, PUT o DELETE de precio y la cascada confirmada de producto o tienda, en ambos órdenes |
+| Regresiones adicionales | 26 | Fallos tras actualizar ambos padres, corregir y borrar precios, reloj durante reintento, colisión de _id, confirmaciones obsoletas de categoría y tienda, retirada de sucursales y cascada |
+
+- **Carreras.** Se pausó la primera escritura de producto de la operación que debía perder. Si ganó la cascada, la operación de precio devolvió 404 y se renovó el padre superviviente. Si ganó el precio, la baja abortó el intento en conflicto y devolvió 409 CONFIRM_REQUIRED con revisión, historial y sucursales actuales. Repetir la confirmación antigua conservó la instantánea. Cero precios huérfanos detectados.
+- **Colisiones inducidas.** En lugar del upsert se forzó temporalmente un insert duplicado dentro de la sesión. MongoDB devolvió 11000 con el patrón real de uq_product_store_date. Una colisión seguida del upsert dio 200 con el mismo id. Dos dieron 409 WRITE_CONFLICT sin cambios. Una colisión de _id dio 500 sin reintento. En un reintento que cruzó medianoche se registró una sola evaluación del día comercial.
+- **Rollback.** Se compararon instantáneas de categorías, productos, tiendas, precios y listas con sus revisiones. Se conservó la primera revisión al fallar la referencia de tienda y se restauró el estado original ante fallos inducidos después de las escrituras de padres y de precio.
+- **Calendario directo.** 10003 comprobaciones satisfactorias fuera de HTTP. Se contrastó el 29 de febrero de cada año del 0001 al 9999 con la regla gregoriana y se verificaron cuatro instantes de reloj, incluidos los años extremos.
+
+### Reintentos y regresiones de transaction.ts
+
+El driver instalado deja que withTransaction repita el callback al propagar un MongoError transitorio. El 11000 específico no garantiza esa etiqueta. Se agregó un predicado opcional solo al POST. Comprueba el código y el patrón compuesto exacto. Antes del commit se aborta la transacción en colisión y, solo la primera vez dentro del plazo, se añade la etiqueta transitoria al error para delegar al driver el nuevo intento. No se reinicia el reloj. El límite de 30 segundos controla el inicio de reintentos y no cancela operaciones de red en curso. El manejo de commit incierto permanece intacto.
+
+**Simulación determinista.** 36 de 36 escenarios satisfactorios, 36 sesiones cerradas y cero inicios tardíos observados. Se usaron withSession y withTransaction reales con reloj, errores y resultado de commit simulados sin red. Se cubrieron una y dos colisiones, agotamiento antes y durante aborto, transitorios antes y después, presupuesto compartido, índices distintos, predicado ausente, conflicto 112 durante trabajo y commit, errores de negocio y fallos inesperados. Tras incertidumbre solo se repitió el commit, incluso ante un error transitorio posterior. La incertidumbre persistente dio 500. No se provocó una caída real del primario.
+
+**Diff exacto** obtenido con `git diff -U0 -- backend/src/db/transaction.ts`.
+
+```diff
+diff --git a/backend/src/db/transaction.ts b/backend/src/db/transaction.ts
+index df8009c..c36aed7 100644
+--- a/backend/src/db/transaction.ts
++++ b/backend/src/db/transaction.ts
+@@ -26 +26,5 @@ async function commit(session: ClientSession, deadline: number) {
+-export async function runTransaction<T>(client: MongoClient, work: (session: ClientSession) => Promise<T>) {
++export async function runTransaction<T>(
++  client: MongoClient,
++  work: (session: ClientSession) => Promise<T>,
++  isCollision?: (error: MongoServerError) => boolean,
++) {
+@@ -28,0 +33 @@ export async function runTransaction<T>(client: MongoClient, work: (session: Cli
++  let retriedCollision = false;
+@@ -30,0 +36 @@ export async function runTransaction<T>(client: MongoClient, work: (session: Cli
++    let committing = false;
+@@ -32,0 +39 @@ export async function runTransaction<T>(client: MongoClient, work: (session: Cli
++      committing = true;
+@@ -36,0 +44,10 @@ export async function runTransaction<T>(client: MongoClient, work: (session: Cli
++      if (!committing && error instanceof MongoServerError && isCollision?.(error)) {
++        await session.abortTransaction();
++        if (retriedCollision || performance.now() >= deadline) {
++          return { error: new AppError("WRITE_CONFLICT") };
++        }
++        // Tras el aborto, delegar al mismo bucle del driver un único reintento por colisión.
++        retriedCollision = true;
++        error.addErrorLabel("TransientTransactionError");
++        throw error;
++      }
+```
+
+### Reproducción parcial en PowerShell
+
+Desde la raíz, usar exclusivamente una API aislada, un producto y una tienda de prueba sin precios. Configurar en privado PRICE_URL con la URL de la colección, PRODUCT_ID, STORE_ID y ADMIN_TOKEN. El ejemplo escribe dos fechas y retira ambas al finalizar. No reproduce las pausas ni la inyección de fallos.
+
+```powershell
+Push-Location backend
+try { bun run typecheck } finally { Pop-Location }
+bun test
+git diff --check
+git status --short
+
+$url = $env:PRICE_URL
+$headers = @{ Authorization = "Bearer $env:ADMIN_TOKEN" }
+$params = @{ Headers = $headers; ContentType = 'application/json'; ErrorAction = 'Stop'; UseBasicParsing = $true }
+$pair = "${url}?productId=$env:PRODUCT_ID&storeId=$env:STORE_ID"
+$existing = Invoke-WebRequest @params -Uri $pair
+if ($existing.Content.Trim() -ne '[]') { throw 'El par debe estar vacío' }
+$today = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'SA Pacific Standard Time')
+function Send-PriceObservation([datetime]$Date, [int]$Cents) {
+    $body = @{ productId = $env:PRODUCT_ID; storeId = $env:STORE_ID
+               date = $Date.ToString('yyyy-MM-dd'); priceCents = $Cents } | ConvertTo-Json
+    $response = Invoke-WebRequest @params -Uri $url -Method Post -Body $body
+    $response.StatusCode
+    $response.Content | ConvertFrom-Json
+}
+$status, $first = Send-PriceObservation $today 215
+if ($status -ne 201) { throw 'Alta inesperada' }
+$status, $older = Send-PriceObservation ($today.AddDays(-1)) 180
+if ($status -ne 201) { throw 'Alta anterior inesperada' }
+$status, $replacement = Send-PriceObservation $today 230
+if ($status -ne 200 -or $replacement.id -ne $first.id) { throw 'Sustitución inesperada' }
+Invoke-RestMethod -Headers $headers -Uri $pair
+Invoke-RestMethod -Headers $headers -Uri "$url/$($first.id)" -Method Put -ContentType 'application/json' -Body '{"priceCents":240}'
+Invoke-RestMethod -Headers $headers -Uri "$url/$($first.id)" -Method Delete
+Invoke-RestMethod -Headers $headers -Uri $pair
+Invoke-RestMethod -Headers $headers -Uri "$url/$($older.id)" -Method Delete
+```
+
+- **Incidencias.** Se añadió una comprobación de las partes de Intl tras el diagnóstico del compilador. El monitor temporal confundió el campo update de findAndModify con un comando update. Se corrigió en memoria. El primer simulador usó el estado de una transacción vacía y asignó una etiqueta transitoria por sufijo a un caso de otro índice. Se corrigieron el estado simulado de commit con operaciones y las etiquetas explícitas antes de repetir las series.
+- **Validación.** Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!`, cero pruebas automatizadas ejecutadas. Git status --short mostró cuatro archivos nuevos y cinco modificados sin staging. Se comprobó la identidad de cada base temporal antes de eliminarla. MongoDB MCP devolvió solo admin, config y local. Las verificaciones temporales no constituyen la suite formal de QA.
+- **Decisión humana.** Pendientes revisión y aprobación de Diego, integración Frontend y QA. Sin staging, commit, push, PR, cambios de Issues ni avance a HU-10.
+
+### 2026-12-14 · Auditoría puntual de HU-09 (#12)
+
+- **Encargo.** Backend, OpenAI Codex (GPT-6), skill backend, GitHub MCP y MongoDB MCP de lectura, Git, Bun y PowerShell. Tras la revisión estática favorable de ChatGPT, auditar la extensión opcional de runTransaction en feat/backend-prices. Se revisaron src/sessions.ts, src/transactions.ts y la ejecución de lib/sessions.js del driver mongodb 6.22.0 local.
+- **A y B.** Se indujo un insert duplicado del índice compuesto en lugar del upsert tras renovar padres en rs0. Al recibir 11000, inTransaction() seguía activo localmente. El servidor respondió 251 NoSuchTransaction al aborto. El driver ignoró ese error y dejó el estado TRANSACTION_ABORTED. withTransaction solo aborta automáticamente un MongoError en estado inicial o en curso. Tras el aborto explícito, propagar el mismo error con TransientTransactionError activa su bucle y la siguiente transacción usa otro número. El contador de la aplicación y el plazo original sobreviven al cambio de intento.
+- **C.** Nueve casos nuevos con abortTransaction y withSession reales y ejecución del comando simulada, todos satisfactorios. Un fallo ordinario se ignora. Un fallo de escritura reintentable permite un segundo envío de aborto. Se comprobó tanto éxito como fallo del segundo envío. MongoRuntimeError se propaga en cualquiera de los dos. MongoOperationTimeoutError se ignora por defecto y se propaga con la opción interna throwTimeout en ambos envíos. Las nueve sesiones se cerraron. El finally marca aborto local incluso en esos fallos. El estado local por sí solo no certifica recepción remota. El 11000 observado invalidó el intento antes de cualquier commit. Sin transacción, tras abortar o tras commit, las llamadas de aborto indebidas lanzan MongoTransactionError. En STARTING_TRANSACTION el aborto es local.
+- **D a F.** Una colisión seguida del upsert devolvió 200 con el mismo id. Dos colisiones devolvieron 409, también al intercalar un 112 transitorio simulado entre dos colisiones reales. Vencimiento antes o durante el aborto produjo 409 sin nuevo inicio. Se contrastaron instantáneas tras los rechazos.
+- **G. Defecto y corrección.** Con reloj simulado y HTTP real, al autorizar el reintento a los 29999 ms y avanzar a 30000 antes del siguiente startTransaction, se obtuvo 500 en vez de 409 por contención agotada. El control de entrada perdía la causa del reintento. Se distingue una colisión pendiente de un reintento ya admitido. Ahora devuelve 409 WRITE_CONFLICT en esa ventana. Tanto antes como después hubo dos inicios locales, dos entradas al callback y un único inicio de negocio con un solo primer comando de transacción. El segundo intento se abortó localmente. El driver inicia localmente antes de invocar el callback y marca startTransaction en el primer comando.
+- **Límite distinto.** Si la segunda ejecución de negocio se admite a los 29999 ms y el reloj avanza antes de enviar el primer comando, este puede enviarse a los 30000 ms. Se observó 500 al agotarse el plazo antes del commit, aborto y conservación de la instantánea. El plazo no interrumpe trabajo admitido ni operaciones en curso.
+- **H a J.** Se reejecutaron las mismas 36 simulaciones antes y después de la corrección, 36/36 en cada pasada, con cierre de todas las sesiones. Incluyen _id y otros patrones sin reintento especial, commit incierto seguido de colisión o transitorio sin repetir negocio, y consumidores sin predicado. commitTransaction puede reintentar internamente un fallo reintentable. El estado local TRANSACTION_COMMITTED tras enviar el commit no resuelve la incertidumbre. El componente conserva el reintento exclusivo de commit. No se indujo caída real del primario.
+- **Recuentos.** 17 respuestas HTTP en la reproducción inicial, 23 tras el cambio y 12 en el ensayo separado del envío tardío, con preparación repetida. Incluyen alta, sustitución, colisiones, rollback, CATEGORY_IN_USE, PRODUCT_IN_LIST, confirmación obsoleta y cascada de tienda. No se repitieron las 299 respuestas de la verificación original. Se eliminaron las tres bases temporales previa verificación de identidad. MongoDB MCP mostró solo admin, config y local.
+- **Validación.** Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!`, cero pruebas automatizadas. Solo cambiaron transaction.ts y esta bitácora durante la auditoría. Se conserva el diff histórico previo. Pendientes revisión y aprobación de Diego. Sin staging, commit, push, PR ni cambios de Issues.
+
+Diff incremental de transaction.ts entre los blobs `c36aed7` y `f38337e` con cero líneas de contexto.
+
+```diff
+--- a/backend/src/db/transaction.ts
++++ b/backend/src/db/transaction.ts
+@@ -33 +33 @@ export async function runTransaction<T>(
+-  let retriedCollision = false;
++  let collision: "none" | "pending" | "retried" = "none";
+@@ -35 +35,5 @@ export async function runTransaction<T>(
+-    if (performance.now() >= deadline) throw new AppError("INTERNAL_ERROR");
++    // El driver puede iniciar localmente otro intento entre la decisión y este callback.
++    if (performance.now() >= deadline) {
++      throw new AppError(collision === "pending" ? "WRITE_CONFLICT" : "INTERNAL_ERROR");
++    }
++    if (collision === "pending") collision = "retried";
+@@ -46 +50 @@ export async function runTransaction<T>(
+-        if (retriedCollision || performance.now() >= deadline) {
++        if (collision === "retried" || performance.now() >= deadline) {
+@@ -50 +54 @@ export async function runTransaction<T>(
+-        retriedCollision = true;
++        collision = "pending";
+```

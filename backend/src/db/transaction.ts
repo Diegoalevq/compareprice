@@ -23,17 +23,38 @@ async function commit(session: ClientSession, deadline: number) {
   throw new MongoError("Plazo de confirmación agotado");
 }
 
-export async function runTransaction<T>(client: MongoClient, work: (session: ClientSession) => Promise<T>) {
+export async function runTransaction<T>(
+  client: MongoClient,
+  work: (session: ClientSession) => Promise<T>,
+  isCollision?: (error: MongoServerError) => boolean,
+) {
   // El plazo limita el inicio de reintentos, sin cancelar operaciones de red en curso.
   const deadline = performance.now() + retryWindow;
+  let collision: "none" | "pending" | "retried" = "none";
   const outcome = await client.withSession((session) => session.withTransaction(async () => {
-    if (performance.now() >= deadline) throw new AppError("INTERNAL_ERROR");
+    // El driver puede iniciar localmente otro intento entre la decisión y este callback.
+    if (performance.now() >= deadline) {
+      throw new AppError(collision === "pending" ? "WRITE_CONFLICT" : "INTERNAL_ERROR");
+    }
+    if (collision === "pending") collision = "retried";
+    let committing = false;
     try {
       const result = await work(session);
+      committing = true;
       await commit(session, deadline);
       return { result };
     } catch (error) {
       if (!(error instanceof MongoError)) throw error;
+      if (!committing && error instanceof MongoServerError && isCollision?.(error)) {
+        await session.abortTransaction();
+        if (collision === "retried" || performance.now() >= deadline) {
+          return { error: new AppError("WRITE_CONFLICT") };
+        }
+        // Tras el aborto, delegar al mismo bucle del driver un único reintento por colisión.
+        collision = "pending";
+        error.addErrorLabel("TransientTransactionError");
+        throw error;
+      }
       const transient = error.hasErrorLabel("TransientTransactionError");
       const conflict = error instanceof MongoServerError && error.code === 112;
       if (!transient && !conflict) throw error;
