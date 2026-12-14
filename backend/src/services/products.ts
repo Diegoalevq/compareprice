@@ -7,6 +7,11 @@ import { runTransaction } from "../db/transaction";
 import type { ProductInput, ProductQuery } from "../schemas/catalog";
 import { AppError, ConfirmationRequired } from "../utils/errors";
 
+export function serializeProduct(product: Product) {
+  const { name, categoryId, brand, unit } = product;
+  return { id: product._id.toHexString(), name, categoryId: categoryId.toHexString(), brand, unit };
+}
+
 function buildProduct(input: ProductInput, _id = new ObjectId()): Product {
   return {
     ...input, _id, nameKey: input.name.trim().toLowerCase(),

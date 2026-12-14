@@ -1,10 +1,10 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { ObjectId, type Db } from "mongodb";
-import type { Category, Product } from "../db/collections";
+import type { Category } from "../db/collections";
 import { requireRole, type AuthEnvironment } from "../middleware/auth";
 import { noBody, noQuery, readJson, requireMethod } from "../middleware/input";
 import { confirmSchema, namedSchema, productQuery, productSchema } from "../schemas/catalog";
-import { productService } from "../services/products";
+import { productService, serializeProduct } from "../services/products";
 import { historyQuery } from "../schemas/prices";
 import { readHistory } from "../services/history";
 import { idSchema } from "../schemas/common";
@@ -63,11 +63,6 @@ export function categoryRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>)
     return c.json(result);
   });
   return routes;
-}
-
-export function serializeProduct(product: Product) {
-  const { name, categoryId, brand, unit } = product;
-  return { id: product._id.toHexString(), name, categoryId: categoryId.toHexString(), brand, unit };
 }
 
 async function readProduct(request: Request) {

@@ -927,3 +927,48 @@ if (($direct | ConvertTo-Json -Depth 8 -Compress) -cne ($ranking | ConvertTo-Jso
 }
 $direct | ConvertTo-Json -Depth 8
 ```
+
+## 2026-12-14 — Backend — HU-16 y HU-17 (#20)
+
+- Cierre Backend de HU-16 (#19). GitHub MCP y Git confirmaron el [PR #42](https://github.com/Diegoalevq/compareprice/pull/42) integrado en develop con commit `ce93632` y merge `a34cdc234c90d52c9ca31b956ecee11b2bf47461`, base de `feat/backend-dashboard-summary`. El PR documenta el 403 de GitHub MCP y la autorización excepcional del director para crearlo mediante GitHub CLI.
+- Encargo de Diego para HU-17. Implementar GET `/api/dashboard/summary` completo, incluidas las series y variaciones del contrato. BR-05, BR-11, BR-14, BR-15 y BR-24 a BR-28. OpenAI Codex (GPT-6), skill backend, GitHub MCP (PR #42 e Issues #20 y #21), Git, PowerShell, Bun, Hono, Zod y driver oficial de MongoDB. Quedan pendientes top-changes y la aceptación formal de HU-18. Se conservó store-ranking.
+- Solo consumer. Validación estricta de productId, categoryId, storeId, from y to mediante extensión de priceQuery. Se valida el rango original antes de leer datos comerciales. Se captura una vez el día de Panamá y se limita el extremo superior efectivo. Fechas inclusivas y límites abiertos. Un periodo íntegramente futuro produce noData.
+- dashboardSnapshot cruza producto y categoría, reutiliza listStoreRefs y lee precios del periodo en lote. Productos y supermercados en orden binario de nameKey e id. Lecturas secuenciales en la misma sesión de runTransaction con primary, snapshot y majority. Se omite la consulta de precios cuando faltan productos o supermercados seleccionados.
+- La función pura buildSummary agrupa por par con groupPoints. Se extrajo buildSeries del historial para compartir serializeStoreRef, summarizePoints y changePercent. Se trasladó serializeProduct al servicio de productos y se ajustaron sus importaciones. Cada barra toma el último punto del periodo o importe y fecha null. summarizeAmounts obtiene extremos en centavos por producto exclusivamente sobre barras disponibles. Se cuentan entidades distintas con datos y registros filtrados. Si hay registros se conservan incluso productos seleccionados sin datos. Sin registros se devuelve exactamente `{"status":"noData","totals":null,"products":[]}`.
+
+### Evidencias temporales de HU-17
+
+| Criterio | Resultado en Backend |
+| --- | --- |
+| AC-HU-17-01 | Arroz vigente en A a 400. En enero de 2025, A pasó de 100 a 200 (+100 %), B tuvo 300 y C quedó sin dato. Extremos 200 y 300. Un producto, dos tiendas y tres registros. Sin arrastre de febrero. |
+| AC-HU-17-02 | Categoría y 31 de enero. Arroz 200–300 y pasta 400–600, con dos productos, dos tiendas y cuatro registros. Al añadir arroz y A quedó una barra y ambos extremos en 200. |
+| AC-HU-17-03 | Producto y categoría incompatibles devolvieron 200 con noData, totals null y products vacío. |
+
+- 56 respuestas HTTP verificadas en servidor Bun local efímero y rs0 real. 17 de preparación, 3 regresiones explícitas (historial HU-11, comparador HU-12 y store-ranking HU-16), 15 rechazos esperados, 18 consultas ordinarias de Summary, 2 respuestas en la intercalación (GET y PUT) y 1 DELETE de precio. Usuarios y tokens de prueba generados en memoria.
+- Se comprobaron 401, 403, 405 con Allow GET, cuerpo GET indebido, parámetros desconocidos, repetidos, vacíos e inválidos y 400 INVALID_RANGE con extremos futuros invertidos. Sin lecturas comerciales en los rechazos. Filtros individuales y combinados, ids sin coincidencia, periodos abiertos, inclusivos, sin rango y sin observaciones. Carga histórica fuera de orden y observación futura preparada directamente. Barras coherentes con las series, orden cronológico y producto sin puntos con extremos null.
+- Se monitorizaron 19 lecturas exitosas de Summary. En 14 hubo una única consulta find de precios con ambos conjuntos de ids en lote. Las otras cinco omitieron precios por selección vacía o periodo futuro. Se verificaron orden de comandos, sesión, número de transacción, snapshot y majority. Sin consultas N+1 ni escrituras del endpoint. La comparación de documentos y revisiones antes y después del bloque de filtros y rechazos confirmó su conservación.
+- Intercalación dirigida. Se interceptó temporalmente el cursor de precios tras consultar supermercados y antes de enviarlo a MongoDB. Un PUT real en otra sesión cambió la última observación de arroz en A de enero de 200 a 250. La consulta en curso conservó el informe previo de 200 y la siguiente mostró 250. Tras eliminar ese precio mediante la API, la barra recuperó 100. Se restauró el método en finally.
+- Ocho comprobaciones directas de buildSummary independientes del recuento HTTP. Variaciones negativa, positiva y cero, estados insufficient y noData, extremos exactos de 1 y 100000000 centavos, metadatos públicos sin revisión y conservación de entradas.
+- Sin incidencias funcionales ni correcciones adicionales durante las comprobaciones. Se cerró el servidor, se verificaron nombre, colecciones e ids de la base temporal y se eliminó únicamente esa base, confirmando su ausencia. rs0 final PRIMARY con health 1.
+- Typecheck de backend y git diff --check finalizaron con código 0. Bun Test en raíz dio código 1, `No tests found!`, cero pruebas automatizadas ejecutadas. Se revisó git status --short. Las comprobaciones temporales no constituyen una suite permanente. Pendientes Frontend, representación gráfica, QA formal y aprobación humana de Diego. Sin staging, commit, publicación ni PR.
+
+### Reproducción parcial en PowerShell
+
+Usar API_URL terminada en /api, CONSUMER_TOKEN de prueba y PRODUCT_ID del arroz con los datos de AC-HU-17-01.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
+$uri = "$env:API_URL/dashboard/summary?productId=$env:PRODUCT_ID&from=2025-01-01&to=2025-01-31"
+$result = Invoke-RestMethod -Uri $uri -Headers $headers
+$report = $result.products[0]
+if ($result.status -ne 'ok' -or $result.totals.recordCount -ne 3 -or $report.minCents -ne 200 -or $report.maxCents -ne 300) {
+    throw 'Resumen de enero inesperado'
+}
+$result | ConvertTo-Json -Depth 10
+```
+
+### Auditoría y autorización de HU-17 (#20)
+
+ChatGPT revisó estáticamente los diez archivos de Auditoria-HU17.txt, incluidos seguridad, filtros, fechas, cálculos, reutilización, snapshot y alcance. No identificó defectos bloqueantes ni pidió correcciones. Codex cotejó el diff y los tres archivos nuevos con el material auditado. Las 56 respuestas HTTP y las ocho comprobaciones directas corresponden a la ejecución temporal previa de Codex. La QA formal sigue pendiente.
+
+El director aprobó la implementación Backend y autorizó staging, un commit, push y creación del PR de HU-17. La integración requiere aprobación humana posterior.
