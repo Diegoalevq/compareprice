@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { idSchema, lengthBetween, nameSchema } from "./common";
 
-function productText(max: number) {
+export function catalogText(max: number) {
   return z.string().regex(/^\P{Cc}*$/u).trim().refine(lengthBetween(1, max));
 }
 
 export const productSchema = z.strictObject({
-  name: productText(180),
+  name: catalogText(180),
   categoryId: idSchema,
-  brand: productText(80).optional(),
-  unit: productText(60).optional(),
+  brand: catalogText(80).optional(),
+  unit: catalogText(60).optional(),
 });
 
 export const productQuery = z.strictObject({

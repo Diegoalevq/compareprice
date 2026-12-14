@@ -323,3 +323,40 @@ GitHub MCP confirmó el [PR #31](https://github.com/Diegoalevq/compareprice/pull
 - **Verificación.** En la ejecución final se validaron 58 respuestas HTTP, 46 consultas de catálogo y 12 solicitudes de preparación y regresión. Listados y detalles para ambos roles, visitantes 401, subcadenas, mayúsculas, tildes, espacios, metacaracteres literales, intersección, categorías vacías e inexistentes, límites de 180 y 181 puntos Unicode y respuestas públicas sin campos internos. Trece consultas inválidas dieron 400 INVALID_INPUT, incluidas las de controles codificados, parámetros repetidos o desconocidos e id inválido. Por separado se verificó el rechazo de los 65 caracteres Cc en el esquema.
 - **Incidencias.** El comprobador temporal mezclaba eventos de transacción y ordenación y serializaba directamente el Map de ordenación del driver. Se corrigió en memoria y se repitió la serie. Se comprobó el orden binario de los resultados y el envío de nameKey e _id ascendentes para ambas colecciones. Los índices únicos impiden crear empates válidos de nameKey. Se verificaron la ausencia de mutaciones durante las consultas y la eliminación de las bases temporales tras validar su identidad. MongoDB MCP devolvió solo admin, config y local.
 - **Estado.** `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1 con `No tests found!`, cero pruebas automatizadas. `git status --short` mostró solo los dos archivos autorizados sin staging. El Issue #9 sigue abierto para Frontend y QA. Revisión y aprobación de Diego pendientes. Sin commit, push, PR ni cambios en Issues.
+
+## 2026-12-14 · Cierre de Backend HU-06 (#9)
+
+GitHub MCP confirmó la integración del [PR #32](https://github.com/Diegoalevq/compareprice/pull/32) en `develop`. El commit `d18850bfe6767e14dfe20119fc743fed2b573966` es el segundo padre de `8e22c3c1f6bf32007b70b625bf98277d8d9355af`, verificado con Git y coincidente con develop remoto y la base de HU-07. Quedan Frontend y QA.
+
+## 2026-12-14 · Backend · Supermercados y sucursales (#10)
+
+- **Encargo.** OpenAI Codex (GPT-6), skill backend, GitHub MCP, MongoDB MCP de lectura, PowerShell, Git, Bun y MongoDB rs0. Implementar los cinco endpoints de supermercados del [Issue #10](https://github.com/Diegoalevq/compareprice/issues/10) en `feat/backend-stores` según BR-03, BR-04, BR-05, BR-08 y BR-10.
+- **Cambios.** GET de colección y detalle para ambos roles, POST, PUT y DELETE solo para admin. Zod estricto, texto Unicode sin controles, nombres de hasta 120 puntos y dirección de hasta 240. Se conserva el orden de hasta 1000 sucursales embebidas. El índice existente uq_store_name garantiza unicidad tras trim y minúsculas. Se comparten validación de texto, id, confirmación y serialización de precios. Sin cambios a contratos ni a transaction.ts.
+- **AC-HU-07-01 y 02.** Alta sin sucursales, incorporación y edición de ambos nombres con ids estables. PUT reemplaza el array, conserva los ids presentes una vez, genera los nuevos y retira los omitidos. El listado binario y el detalle devolvieron la revisión pública sin nameKey. Se conservaron datos ante blancos, duplicados, ids ajenos o repetidos y tienda inexistente.
+- **AC-HU-07-03 y 04.** Retirar una de dos sucursales conservó la otra y el precio. Se verificaron advertencias con sucursales, precios y ambos, historial completo ordenado, cancelación sin cambios y revisión obsoleta incluso sin dependencias. La confirmación vigente eliminó tienda y precios. El seguimiento de comandos mostró una sesión y transacción con snapshot y majority, una renovación por producto distinto en orden ascendente antes de borrar la tienda y finalmente los precios. HU-05 también escribió producto antes de tiendas ordenadas. Se conservó el producto ajeno. Al inducir un fallo tras borrar la tienda y antes de borrar precios se obtuvo 500 y se comprobó la igualdad de documentos y revisiones con la instantánea anterior.
+- **Concurrencia.** Dos altas equivalentes dieron 201 y 409 DUPLICATE_NAME. Dos PUT con la misma revisión conservaron la edición ganadora y devolvieron 409 WRITE_CONFLICT al perdedor. Se intercalaron solicitudes HTTP reales pausando temporalmente una escritura en memoria. Si gana PUT, DELETE relee el impacto y responde 409 CONFIRM_REQUIRED sin renovar productos. Si gana DELETE, el reemplazo condicionado por id y revisión falla y PUT devuelve 404. Se hicieron además cinco carreras sin pausas.
+- **Evidencia.** 165 respuestas HTTP verificadas en tres series finales, 95 de CRUD, permisos y límites, 30 de integridad y regresiones, 40 de concurrencia. Incluyen preparación y comprobaciones repetidas de salud, registro, login, perfil y categorías. Se verificaron productos y filtros HU-06. Las primeras ejecuciones del comprobador temporal tuvieron una constante usada antes de inicializarse y una solicitud GET con cuerpo sin autenticación. Se corrigió el comprobador en memoria y se repitió la serie. Se verificaron nombre, colecciones e identidad de los datos antes de eliminar cada base temporal. MongoDB MCP mostró después únicamente admin, config y local.
+- **Validación y pendientes.** Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!`, cero pruebas automatizadas. Git status mostró cinco archivos nuevos y seis modificados sin staging. Precios preparados directamente como fixtures. Quedan las carreras con endpoints reales de precios para HU-09, Frontend, QA y aprobación de Diego. Sin commit, push, PR ni modificación de Issues.
+
+### Reproducción parcial de HU-07
+
+Desde la raíz, con una API de prueba aislada, URL de colección en STORE_URL y autorización administrativa temporal en ADMIN_TOKEN. El ejemplo Bash usa jq y reproduce alta, edición, advertencia 409 y confirmación sobre la tienda recién creada. Las simulaciones de fallo y las pausas del driver se ejecutaron solo en memoria.
+
+```bash
+(cd backend && bun run typecheck)
+bun test
+git diff --check
+git status --short
+
+api() { curl -sS -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' "$@"; }
+api "$STORE_URL"
+s=$(api -X POST "$STORE_URL" -d "$(jq -nc --arg name "Prueba $(date +%s)" '{name:$name}')")
+id=$(jq -er '.id' <<<"$s") || exit 1
+url="$STORE_URL/$id"
+body=$(jq -c '{name,revision,branches:[{name:"Centro",address:"Via 1"}]}' <<<"$s")
+updated=$(api -X PUT "$url" -d "$body")
+api "$url"
+api -X DELETE "$url"
+rev=$(jq -er '.revision' <<<"$updated") || exit 1
+api -X DELETE "$url?confirm=true&revision=$rev"
+```

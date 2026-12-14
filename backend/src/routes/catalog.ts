@@ -13,7 +13,7 @@ function serializeCategory(category: Category) {
   return { id: category._id.toHexString(), name: category.name };
 }
 
-function catalogId(value: string) {
+export function catalogId(value: string) {
   const id = idSchema.safeParse(value);
   if (!id.success) throw new AppError("INVALID_INPUT");
   return new ObjectId(id.data);
@@ -25,7 +25,7 @@ async function readName(request: Request) {
   return input.data.name;
 }
 
-function confirmation(url: string) {
+export function confirmation(url: string) {
   const params = new URL(url).searchParams;
   if (!params.size) return;
   const input = confirmSchema.safeParse(Object.fromEntries(params));
