@@ -1,10 +1,14 @@
 import { ObjectId, type Db } from "mongodb";
 import { collections, type ShoppingList } from "../db/collections";
 import { listRepository } from "../db/lists";
+import { currentPrices } from "../db/compare";
+import { listStoreRefs } from "../db/stores";
 import { priceRepository } from "../db/prices";
 import { runTransaction } from "../db/transaction";
 import { maxQuantity } from "../schemas/lists";
 import { AppError } from "../utils/errors";
+import { businessDay } from "../utils/calendar";
+import { buildListComparison } from "./compare";
 
 const maxItems = 1_000;
 
@@ -36,6 +40,19 @@ export function listService(db: Db, now: () => Date) {
 
     async get(userId: ObjectId, id: ObjectId) {
       return serializeList(await lists.getOwned(userId, id));
+    },
+
+    async compare(userId: ObjectId, id: ObjectId) {
+      const today = businessDay(now());
+      const { list, stores, prices } = await runTransaction(db.client, async session => {
+        const list = await lists.getOwned(userId, id, session);
+        if (!list.items.length) return { list, stores: [], prices: [] };
+        const stores = await listStoreRefs(tables.stores, session);
+        const productIds = list.items.map(item => item.productId);
+        const prices = await currentPrices(tables.prices, productIds, today, session);
+        return { list, stores, prices };
+      });
+      return buildListComparison(list, stores, prices);
     },
 
     async rename(userId: ObjectId, id: ObjectId, name: string) {

@@ -1,4 +1,4 @@
-import { Hono, type MiddlewareHandler } from "hono";
+import { Hono, type Handler, type MiddlewareHandler } from "hono";
 import type { Db } from "mongodb";
 import { requireRole, type AuthEnvironment } from "../middleware/auth";
 import { noBody, noQuery, readJson, requireMethod } from "../middleware/input";
@@ -29,6 +29,9 @@ export function listRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>, now
   routes.delete("/:id", noBody, async (c) =>
     c.json(await lists.remove(c.get("user")._id, catalogId(c.req.param("id")))));
 
+  routes.all("/:id/compare", requireMethod("GET"), auth, consumer, noQuery, noBody, async (c) =>
+    c.json(await lists.compare(c.get("user")._id, catalogId(c.req.param("id")))));
+
   routes.all("/:id/items", requireMethod("POST"), auth, consumer, noQuery, async (c) => {
     const id = catalogId(c.req.param("id"));
     const input = itemSchema.safeParse(await readJson(c.req.raw));
@@ -52,4 +55,14 @@ export function listRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>, now
     return c.json(await lists.removeItem(c.get("user")._id, id, productId));
   });
   return routes;
+}
+
+export function storeRankingRoute(db: Db, now: () => Date): Handler<AuthEnvironment> {
+  const lists = listService(db, now);
+  return async c => {
+    const params = new URL(c.req.url).searchParams;
+    const listId = params.get("listId");
+    if (params.size !== 1 || !listId) throw new AppError("INVALID_INPUT");
+    return c.json(await lists.compare(c.get("user")._id, catalogId(listId)));
+  };
 }
