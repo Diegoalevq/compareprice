@@ -23,7 +23,8 @@ export function rateLimit(now: () => Date): MiddlewareHandler<Environment> {
     const count = counts.get(ip) ?? { total: 0, auth: 0 };
     counts.set(ip, count);
     count.total++;
-    const isAuth = c.req.path === "/api/auth/register" && c.req.method === "POST";
+    const isAuth = c.req.method === "POST" &&
+      (c.req.path === "/api/auth/register" || c.req.path === "/api/auth/login");
     if (isAuth) count.auth++;
 
     if (count.total > 300 || (isAuth && count.auth > 10)) {

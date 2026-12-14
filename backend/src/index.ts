@@ -5,7 +5,11 @@ import { ConfigurationError, readEnvironment } from "./schemas/environment";
 async function main() {
   const config = readEnvironment(process.env);
   const db = await connect(config.MONGODB_URI);
-  const app = createApp({ db, corsOrigin: config.CORS_ORIGIN });
+  const app = createApp({
+    db,
+    corsOrigin: config.CORS_ORIGIN,
+    jwt: { secret: config.JWT_SECRET, expiresIn: config.JWT_EXPIRES_IN },
+  });
   const server = Bun.serve({
     hostname: "0.0.0.0",
     port: config.PORT,

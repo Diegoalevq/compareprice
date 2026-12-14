@@ -173,3 +173,15 @@ Pop-Location
 ```
 
 </details>
+
+## 2026-12-13 · Cierre de Backend HU-01 (#4)
+
+GitHub MCP confirmó la integración del [PR #27](https://github.com/Diegoalevq/compareprice/pull/27) en `develop`. Git confirmó el commit del agente `c1aba11` y la integración `0a0be47eb24bb3456bdd1f9530e02f1d65351f54`. El director comunicó la revisión favorable y autorizó la publicación. No se atribuye una aprobación formal adicional. El Issue #4 sigue abierto para Frontend y QA.
+
+## 2026-12-13 · Backend · HU-02 Inicio de sesión (#5)
+
+- **Encargo y herramientas.** Implementar exclusivamente POST /api/auth/login en `feat/backend-login` para BR-01, BR-02 y AC-HU-02-01/02. OpenAI Codex (GPT-6), skill `backend`, GitHub MCP, Git, PowerShell, Docker Compose, Bun 1.3.11, MongoDB y Web Crypto. Issue #5 abierto, MongoDB saludable y primario escribible de rs0.
+- **Cambios en backend/src.** `app.ts` e `index.ts` inyectan la configuración JWT validada. `schemas/register.ts` pasó a `schemas/auth.ts` con correo compartido y contraseñas de 1–128 puntos Unicode para login y 8–128 para registro. `db/users.ts` consulta por correo. `services/auth.ts` inicializa una vez el hash ficticio Argon2id al cargar el módulo y verifica una vez por intento válido. `routes/auth.ts` reutiliza la serialización pública. `utils/jwt.ts` firma con HS256 y reloj inyectado. `utils/errors.ts` define el 401 común y `middleware/limits.ts` comparte el máximo de diez intentos por IP y minuto.
+- **Comprobaciones manuales.** Salud 200, registro 201, consumer y admin temporal 200 con correo normalizado. Web Crypto verificó ambas firmas sobre el texto hexadecimal de la clave temporal. Se comprobaron los campos públicos, HS256, solo sub/iat/exp y duración de 3600 segundos. Contraseña incorrecta, correo inexistente y contraseñas incorrectas de 1 y 128 puntos dieron exactamente el mismo 401. La instrumentación en memoria contó un hash al importar, otro por registro y seis verificaciones para seis intentos válidos. El administrador se preparó por separado. Sin mutaciones de usuarios.
+- **Errores y límites.** Contraseña vacía o de 129 puntos, correo inválido, campo extra, JSON inválido, array y consulta dieron 400. Origen ajeno 403, método incorrecto 405 con Allow POST, solicitud combinada 11 con 429 y Retry-After, cliente desconectado 500 genérico. En la primera comprobación de rechazo de role se omitió ese campo y se obtuvo 409 por duplicado. Se corrigió la solicitud y se repitió la serie con 400 para role. Se comprobó la identidad y eliminación de ambas bases temporales. MongoDB siguió en ejecución.
+- **Validación y pendientes.** `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1 con `No tests found!`, cero pruebas ejecutadas. La suite formal queda para QA. Para reutilizar el ejemplo de HU-01 con la nueva firma de createApp, añadir la opción `jwt: { secret: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"), expiresIn: 3600 }` solo en esa comprobación local sin login. Sin HU-03 ni seed. Revisión, aprobación y correcciones pendientes de Diego. Sin staging, commit, push ni PR.
