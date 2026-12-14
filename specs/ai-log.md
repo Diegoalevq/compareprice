@@ -360,3 +360,37 @@ api -X DELETE "$url"
 rev=$(jq -er '.revision' <<<"$updated") || exit 1
 api -X DELETE "$url?confirm=true&revision=$rev"
 ```
+
+## 2026-12-14 · Cierre Backend HU-07 (#10)
+
+GitHub MCP confirmó la integración del [PR #33](https://github.com/Diegoalevq/compareprice/pull/33) en develop. Git confirmó que el commit del agente `1b2159506a3c1f740da791a1b04637c568d276bf` es el segundo padre de `47304e801f35d3f5d2e2e96f84738b9d9774c766`, coincidente con develop remoto y la base de esta rama.
+
+## 2026-12-14 · Backend · Consulta de establecimientos (#11)
+
+- **Encargo.** Verificar BR-05 y BR-08 en `feat/backend-store-query` para el [Issue #11](https://github.com/Diegoalevq/compareprice/issues/11). OpenAI Codex (GPT-6), skill backend, GitHub MCP, MongoDB MCP de lectura, Git, PowerShell, Docker y Bun. Se reutilizaron GET /api/stores y GET /api/stores/:id de HU-07. Solo cambió esta bitácora.
+- **AC-HU-08-01.** Consumer y admin obtuvieron Bravo, zeta y Águila en orden binario. Se cotejaron ids, revisiones y sucursales con MongoDB. Águila conservó Zona y Alameda en ese orden, zeta solo Centro. Store expuso exclusivamente id, name, revision y branches. Branch solo id, name y address. Insertar un precio de supermercado directamente en la base aislada no alteró el listado. Los detalles tampoco incluyeron precios ni campos internos.
+- **AC-HU-08-02.** Bravo apareció en el listado y su detalle devolvió 200 con branches vacío para ambos roles. El aviso visual queda para Frontend.
+- **Evidencia.** 33 respuestas HTTP verificadas en la serie final. Diez de preparación y regresión (salud, registro, dos login, perfil, categoría, producto y tres altas de supermercados), diez GET exitosos (cuatro listados incluido el vacío y seis detalles), dos 401 de visitantes, cuatro 400 por consultas desconocidas o repetidas, dos 400 por cuerpos GET, un 400 por id inválido, un 404 por id inexistente y tres 403 para POST, PUT y DELETE de consumer. El admin se preparó directamente en la base temporal porque el registro público solo crea consumidores. Las instantáneas de catálogo, precios y listas coincidieron antes y después de las consultas y rechazos.
+- **Incidencia.** El monitor inicial contó también las lecturas de las instantáneas. Se corrigió en memoria y se repitió la serie. Se verificó en los cuatro listados la colación simple y el orden ascendente por nameKey y _id. El índice único impide empates reales. Ambas bases temporales se eliminaron tras verificar su identidad. MongoDB rs0 permaneció activo.
+- **Estado.** Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!` y cero pruebas automatizadas. Git status --short mostró únicamente specs/ai-log.md sin staging. Pendientes aprobación de Diego, Frontend y QA. Los Issues #10 y #11 siguen abiertos.
+
+### Reproducción parcial en PowerShell
+
+Desde la raíz con la URL de colección en STORE_URL y tokens temporales configurados en privado para una API aislada con las tres tiendas preparadas.
+
+```powershell
+Push-Location backend
+try { bun run typecheck } finally { Pop-Location }
+bun test
+git diff --check
+git status --short
+$url = $env:STORE_URL
+foreach ($token in @($env:CONSUMER_TOKEN, $env:ADMIN_TOKEN)) {
+    $headers = @{ Authorization = "Bearer $token" }
+    $stores = Invoke-RestMethod -Uri $url -Headers $headers
+    $stores | ConvertTo-Json -Depth 5
+    foreach ($store in $stores) {
+        Invoke-RestMethod -Uri "$url/$($store.id)" -Headers $headers | ConvertTo-Json -Depth 5
+    }
+}
+```
