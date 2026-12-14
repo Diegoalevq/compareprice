@@ -1,5 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import { collections, type Price, type Product } from "../db/collections";
+import { collections, type Product } from "../db/collections";
+import { serializePrice } from "./prices";
 import { findCategory } from "../db/catalog";
 import { productRepository } from "../db/products";
 import { runTransaction } from "../db/transaction";
@@ -34,13 +35,6 @@ function validateName(product: Product, existing: Pick<Product, "_id" | "nameKey
       throw new AppError("AMBIGUOUS_NAME");
     }
   }
-}
-
-function serializePrice(price: Price) {
-  return {
-    id: price._id.toHexString(), productId: price.productId.toHexString(),
-    storeId: price.storeId.toHexString(), priceCents: price.priceCents, date: price.date,
-  };
 }
 
 export function productService(db: Db) {

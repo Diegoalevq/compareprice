@@ -24,13 +24,13 @@ export interface Product extends CatalogEntry {
   categoryId: ObjectId;
 }
 
-interface Branch {
+export interface Branch {
   _id: ObjectId;
   name: string;
   address: string;
 }
 
-interface Store extends CatalogEntry {
+export interface Store extends CatalogEntry {
   branches: Branch[];
 }
 
