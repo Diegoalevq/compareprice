@@ -75,10 +75,26 @@ El 12 de diciembre de 2026 se verificaron ambos servidores. GitHub MCP permitió
 
 La primera ejecución de npx puede requerir acceso al registro de npm. Una lista de colecciones vacía es válida en una base nueva. Si una consulta falla, revisa la confianza del proyecto, las variables del proceso y los permisos de GitHub o el estado de Compose. Para una base remota usa una cuenta de solo lectura y configura su URI de forma privada en lugar de la local.
 
+## Pruebas y cobertura
+
+Desde la raíz, con las dependencias instaladas y el primario local de `rs0` disponible, ejecuta en PowerShell
+
+```powershell
+$env:MONGO_URI_TEST = 'mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true'
+bun test
+bun test --coverage
+bun run typecheck
+bun run --cwd frontend build
+```
+
+La ejecución con cobertura también corre las 20 pruebas. Para validar solo las 12 unitarias sin MongoDB usa `bun test backend/tests/unit.test.ts`. Sin `MONGO_URI_TEST`, Bun avisa y omite las 8 integraciones aunque termine con código 0. Comprueba siempre el recuento.
+
+La URI de prueba solo admite el formato anterior, con puerto 27017 o 27018, sin credenciales ni nombre de base. No copies `MONGODB_URI`. Cada integración comprueba el primario, genera una base nueva `cp_test_<uuid>`, verifica su propiedad y la elimina al finalizar, incluso ante una aserción fallida. No requiere ejecutar el seed ni detener la API. Consulta el [informe de QA](specs/test-report.md).
+
 ## Flujo Git
 
 - Vincula cada tarea a un Issue. Crea la rama desde `develop` con prefijo `feat/`, `fix/`, `test/` o `docs/`. Si la rama ya existe, continúa en ella.
-- Revisa el diff, ejecuta `git diff --check` y `bun test` desde la raíz, y registra el resultado real en `specs/ai-log.md`. Mientras no existan pruebas, Bun informa `No tests found!`.
+- Revisa el diff, ejecuta `git diff --check` y `bun test` desde la raíz, y registra el resultado real en `specs/ai-log.md`.
 - Sigue los formatos de commit de `AGENTS.md`. En el PR hacia `develop`, identifica al agente, enlaza el Issue y resume cambios y pruebas. Diego revisa e integra.
 - Para entregas abre un PR de `develop` a `main`. Usa `Closes #N` cuando corresponda cerrar el Issue al integrar en la rama predeterminada. Nunca hagas push directo a `main`.
 
