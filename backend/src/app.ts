@@ -7,7 +7,7 @@ import { cors } from "./middleware/cors";
 import { noBody, noQuery, requireMethod } from "./middleware/input";
 import { rateLimit, type Environment } from "./middleware/limits";
 import { loginRoute, meRoute, registerRoute } from "./routes/auth";
-import { categoryRoutes } from "./routes/catalog";
+import { categoryRoutes, productRoutes } from "./routes/catalog";
 import type { JwtConfig } from "./utils/jwt";
 import { healthRoute } from "./routes/health";
 import { AppError, errorResponse } from "./utils/errors";
@@ -39,5 +39,6 @@ export function createApp({ db, corsOrigin, jwt, now = () => new Date() }: Depen
     meRoute,
   );
   app.route("/api/categories", categoryRoutes(db, auth));
+  app.route("/api/products", productRoutes(db, auth));
   return app;
 }

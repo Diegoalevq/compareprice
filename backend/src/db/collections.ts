@@ -18,7 +18,7 @@ interface CatalogEntry {
 
 export type Category = CatalogEntry;
 
-interface Product extends CatalogEntry {
+export interface Product extends CatalogEntry {
   brand?: string;
   unit?: string;
   categoryId: ObjectId;
@@ -34,7 +34,7 @@ interface Store extends CatalogEntry {
   branches: Branch[];
 }
 
-interface Price {
+export interface Price {
   _id: ObjectId;
   productId: ObjectId;
   storeId: ObjectId;
