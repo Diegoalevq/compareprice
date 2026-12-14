@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Link, useMatch } from "react-router"
 import { Field, filters, Modal, Notice, Results, RowActions, Select, Table, textField } from "../components/Controls"
 import { DeleteRecord } from "../components/DeleteRecord"
 import { useAuth } from "../context/AuthContext"
@@ -31,6 +32,7 @@ type Props = {
 }
 
 function CatalogList({ categories, products, setSearch }: Props) {
+  const comparing = useMatch("/compare")
   const { user, api } = useAuth()
   const admin = user?.role === "admin"
   const resource = products ? "products" : "categories"
@@ -56,7 +58,7 @@ function CatalogList({ categories, products, setSearch }: Props) {
 
   return <>
     <div className="heading">
-      <h1>{products ? admin ? "Productos" : "Catálogo" : "Categorías"}</h1>
+      <h1>{comparing ? "Comparador" : products ? admin ? "Productos" : "Catálogo" : "Categorías"}</h1>
       {admin && <button className="primary" onClick={create}>Crear {noun}</button>}
     </div>
     {products && <form className="filters lg:grid-cols-[2fr_1fr_auto]" onSubmit={event => {
@@ -72,11 +74,20 @@ function CatalogList({ categories, products, setSearch }: Props) {
       <Notice text={notice} />
       <Results queries={products ? [products, categories] : [categories]}
         empty={products ? "No se encontraron productos." : "No hay categorías registradas."}>
-        {!admin ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {products?.data?.map(item => <article className="panel" key={item.id}>
+        {comparing ? <div className="divide-y divide-ink/10 rounded-2xl border border-ink/10 bg-white">
+          {products?.data?.map(item => <div key={item.id} className="actions justify-between p-4">
+            <div><strong>{item.name}</strong><p className="text-sm text-muted">{categoryName(item)}</p></div>
+            <Link className="primary" to={"/compare/" + item.id}>Comparar</Link>
+          </div>)}
+        </div> : !admin ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {products?.data?.map(item => <article className="panel flex flex-col items-start" key={item.id}>
             <span className="rounded-lg bg-mint px-2 py-1 text-xs font-semibold text-leaf">{categoryName(item)}</span>
             <h2 className="mt-3">{item.name}</h2>
             <p className="mt-2 text-sm text-muted">{[item.brand, item.unit].filter(Boolean).join(" · ")}</p>
+            <div className="actions mt-auto pt-5">
+              <Link className="primary" to={"/compare/" + item.id}>Comparar</Link>
+              <Link className="secondary" to={"/products/" + item.id + "/history"}>Historial</Link>
+            </div>
           </article>)}
         </div> : <Table headers={products ? ["Producto", "Categoría", "Marca", "Presentación", "Acciones"] : ["Categoría", "Acciones"]}>
           {(products ? products.data : options)?.map(item => <tr key={item.id}>
