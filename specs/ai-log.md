@@ -1113,3 +1113,33 @@ El director informó de la integración del PR #46 en develop, MongoDB 7 con rs0
 - Edge en perfil temporal (0). Revisión de capturas de disponibilidad a 1366 × 850 y 390 × 844 sin desbordamiento horizontal. Tailwind generó CSS y el botón mostró rgb(8, 118, 75). DOM verificado para carga, 503 NOT_READY, fallo de red, recuperación manual, configuración inválida y ruta desconocida con retorno. Fallos simulados en el navegador.
 - Script temporal Node (0) con 13 solicitudes simuladas y rechazos previos a fetch. Incluyó prefijo, URL y rutas inválidas, JSON, FormData, respuesta vacía de colección, Bearer, 401, 409 con details, 503, respuestas inesperadas, red, escritura sin repetición y AbortError. Scripts, capturas y perfil retirados. Vite propio detenido. Sin cambios de Backend, Docker ni base habitual.
 - `bun --no-env-file test` en raíz devolvió `No tests found!` (1), cero pruebas permanentes ejecutadas. Diff revisado y `git diff --check` con salida 0. Sin staging, commit, push ni PR. Pendientes auditoría independiente, capturas del director, decisión y aprobación de Diego y publicación posterior por indicación suya.
+
+## 2026-12-14 · Frontend · HU-01–HU-10 · Issues #4–#13
+
+Agente Frontend, OpenAI Codex (GPT-6), skill `frontend`. Diego autorizó agrupar las diez historias para la presentación y reservó las operaciones Git. Solicitó autenticación, navegación, catálogo, establecimientos y gestión de precios con CSV, pruebas aisladas y cambios locales para auditoría. Se retomó el trabajo conservando las comprobaciones satisfactorias.
+
+**Antecedente verificado.** GitHub MCP confirmó la integración del PR #48 en develop y el cierre de #47. Los Issues #4–#13 estaban abiertos. La rama `feat/frontend-auth-admin` empezó limpia en `96ebc05959f28d323016e18c2e87397098d53486`, igual que develop local y remoto.
+
+### Implementación y comprobaciones dirigidas
+
+| Historia | Issue | Evidencia en Edge y API temporal |
+| --- | --- | --- |
+| HU-01 | #4 | Registro de consumidor con normalización de correo, contraseña con espacios y paso al login sin sesión automática. |
+| HU-02 | #5 | Credenciales incorrectas, limpieza del campo, ingreso de ambos roles y cierre de sesión. |
+| HU-03 | #6 | Consulta de perfil, redirección, acceso denegado, HTTP 401 y 403. En respuestas controladas se verificó la cancelación al salir, el descarte de un 401 tardío y el cierre por 401 de la sesión vigente. |
+| HU-04 | #7 | Alta, edición, duplicado, bloqueo por productos y baja de categoría libre. |
+| HU-05 | #8 | Alta, edición, nombre ambiguo, bloqueo por lista, revisión de impacto actualizada y confirmación de cascada. |
+| HU-06 | #9 | Búsqueda y categoría combinadas, ausencia de coincidencias y limpieza. |
+| HU-07 | #10 | Alta, edición, sucursales, conflicto y recarga, cancelación de baja, retiro de sucursal conservando precios y eliminación con dependencias. |
+| HU-08 | #11 | Supermercado con dirección y estado sin sucursales. |
+| HU-09 | #12 | Registro, sustitución, corrección, rechazo de tres decimales, filtros combinados y eliminación puntual. |
+| HU-10 | #13 | Cabecera inválida, cuatro filas con dos aceptaciones y dos rechazos, motivos y último importe válido. Permiso de consumidor denegado. |
+
+Se reutilizó Fetch. AuthContext conserva el JWT solo en memoria y distingue las sesiones por identidad de objeto. Las consultas descartan respuestas obsoletas. Los diálogos usan las revisiones del servidor sin reenvío automático. Importes con BigInt e Intl, fecha límite de Panamá. El CSV se envía con FormData y las filas aceptadas se deducen de las procesadas sin rechazo. Cambios limitados a frontend/src y esta bitácora, sin dependencias nuevas.
+
+### Resultados e incidencias
+
+- El primer typecheck detectó un problema de estrechamiento de tipos entre categoría y producto (2). Se corrigió con una guarda de tipo. `bun --no-env-file run typecheck` conjunto terminó en 0. `bun run build` desde frontend terminó en 0 con 54 módulos.
+- Dos recorridos complementarios temporales con Edge, Vite y API local (0). Se revisaron capturas de precios a 1280 × 810 y catálogo a 390 × 844 sin desbordamiento horizontal. Solo se escribieron datos en dos bases propias de rs0 con prefijo cp_ui_. Se confirmó su eliminación y se retiraron perfiles, capturas y scripts temporales. Sin intervención en procesos habituales, Backend, Docker ni compareprice.
+- `git diff --check` satisfactorio. `bun --no-env-file test` en raíz devolvió `No tests found!` (1), cero pruebas permanentes ejecutadas. Las comprobaciones dirigidas no cubren exhaustivamente todos los casos límite ni sustituyen la QA formal.
+- Sin staging, commit, push ni PR. Pendientes auditoría independiente, decisión y aprobación de Diego y QA formal.

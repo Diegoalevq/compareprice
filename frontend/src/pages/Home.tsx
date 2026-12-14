@@ -1,7 +1,10 @@
 import { Connection } from "../components/Connection"
 import groceries from "../groceries.svg"
+import { Link } from "react-router"
+import { useAuth } from "../context/AuthContext"
 
 export function Home() {
+  const { user } = useAuth()
   return (
     <>
       <div className="grid items-center gap-5 text-center md:grid-cols-[1.35fr_1fr] md:text-left">
@@ -18,6 +21,10 @@ export function Home() {
           <p className="mx-auto mt-7 max-w-md text-base leading-relaxed text-muted sm:text-xl md:mx-0">
             Consulta y compara los precios de los supermercados de Panamá para planificar tus compras y cuidar tu presupuesto.
           </p>
+          {!user && <div className="mt-6 flex flex-wrap justify-center gap-3 md:justify-start">
+            <Link className="primary" to="/login">Iniciar sesión</Link>
+            <Link className="secondary" to="/register">Crear cuenta</Link>
+          </div>}
         </div>
         <img src={groceries} alt="" width="440" height="340" className="mx-auto w-56 sm:w-72 md:w-full" />
       </div>
