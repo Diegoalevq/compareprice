@@ -272,3 +272,40 @@ Para probar las cinco operaciones, usar el ejemplo de PowerShell «Comprobación
 - **Simulación temporal.** 24 escenarios comprobados con Bun, sesiones y métodos del driver instalado, transición de estado simulada, transporte sustituido en memoria y reloj controlado. Se validaron estados HTTP, códigos públicos, conteos de inicio, negocio, commit y aborto, cero inicios tardíos y cierre de todas las sesiones. El transitorio 251 agotado dio 500 y el conflicto 112 agotado dio 409 WRITE_CONFLICT. La incertidumbre seguida de error fatal, transitorio o 112 dio 500 sin repetir negocio. Se preservó CATEGORY_IN_USE. Sin pruebas permanentes ni espera real de 30 segundos.
 - **Regresión.** Se repitieron satisfactoriamente las 73 comprobaciones HTTP de HU-04 en una base temporal con rs0, incluido borrado libre con un único comando de commit, CATEGORY_IN_USE prioritario y CONFIRM_REQUIRED con detalles exactos. Se comprobó la reversión al forzar un aborto y, con etiquetas simuladas, dos intentos, un borrado y dos llamadas a commit. Se verificó la identidad y retirada de la base. MongoDB MCP solo mostró admin, config y local. No se provocó una avería real de red.
 - **Validación y decisión humana.** `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1, `No tests found!`, cero pruebas automatizadas. El director aún debe revisar la corrección y autorizar el commit. Sin staging, commit, push, PR ni cambios en Issues. HU-05 pendiente.
+
+## 2026-12-14 · Cierre de Backend HU-04 (#7)
+
+GitHub MCP confirmó el [PR #30](https://github.com/Diegoalevq/compareprice/pull/30) integrado en `develop`. Git confirmó la integración `89c7e4486ae6e1aa1f07624de170fcf328f56df2` y el commit del agente `a0d6bcf` como segundo padre. El director comunicó su revisión y autorizó la publicación.
+
+## 2026-12-14 · Backend · Mantenimiento de productos (#8)
+
+- **Encargo y herramientas.** OpenAI Codex (GPT-6), skill `backend`, Git, GitHub MCP, MongoDB MCP en lectura, PowerShell, Bun y MongoDB rs0. Implementar las cinco operaciones de productos en `feat/backend-products`, incluidos los filtros compartidos con HU-06, y comprobar las carreras con categorías. El [Issue #8](https://github.com/Diegoalevq/compareprice/issues/8) sigue abierto para Frontend y QA.
+- **Cambios.** Nuevos `backend/src/db/products.ts` y `backend/src/services/products.ts`. En `backend/src/` se modificaron `app.ts`, `db/catalog.ts`, `db/collections.ts`, `routes/catalog.ts`, `schemas/catalog.ts` y `utils/errors.ts`. Se actualizó esta bitácora. Se compartieron la validación de ids y Confirm, los errores de escritura de catálogo y el impacto de borrado. Se preservan las etiquetas transitorias del driver. Sin cambios en transaction.ts ni índices nuevos.
+- **Validación y permisos.** BR-03 a BR-07, BR-09 y BR-10. Ambos roles pueden consultar y solo admin escribe. Se comprobó el nombre normalizado global, los límites Unicode, los delimitadores de marca y unidad, sufijo literal y espacio seguido de cifra, incluida la versión anterior. DUPLICATE_NAME tiene prioridad. Búsqueda literal, intersección con categoría, orden binario y respuestas públicas. PUT reemplaza el documento conservando id, renueva revision y retira los metadatos omitidos.
+- **Persistencia.** POST y reasignación renuevan primero la categoría destino dentro de la transacción. La edición sin reasignación usa reemplazo atómico condicionado por id, categoría y revisión. La reasignación relee el producto en cada intento y rechaza una revisión distinta de la original. DELETE prioriza el bloqueo por listas. El impacto incluye todo el historial en orden de fecha descendente e ids ascendentes. Con confirmación vigente se elimina por id y revisión, se renueva cada tienda afectada una vez por id ascendente y se eliminan los precios en la misma sesión.
+- **HTTP real.** Cuatro series temporales independientes de 74, 20, 51 y 30 respuestas HTTP verificadas, con preparación y regresiones repetidas incluidas. Se comprobaron AC-HU-05-01 a 04 en Backend. Autenticación, perfil y categorías, incluido CONFIRM_REQUIRED, pasaron la regresión. Visitantes 401, consumer en escrituras 403 sin mutaciones, entradas inválidas 400, referencias inexistentes 404 y métodos incorrectos 405 con Allow. Alta duplicada concurrente 201/409. Se sincronizó además una colisión entre categorías distintas después de validar los nombres y antes de insertar. El índice dejó un único producto y se restituyó la revisión de la categoría perdedora.
+- **Carreras reales de categorías y productos.** Se pausó temporalmente una operación del driver en memoria mientras se completaba la solicitud HTTP competidora. Si ganó POST o PUT se observó 201 o 200 y DELETE 409 CATEGORY_IN_USE. Si ganó DELETE se observó 200 y POST o PUT 404. En tres carreras paralelas adicionales por método ganó POST tres veces y PUT dos veces. En la restante ganó el borrado. Se revisaron las referencias tras cada carrera sin detectar huérfanos. En dos ediciones concurrentes adicionales, una sin cambio de categoría y otra con reasignación, el PUT atrasado recibió 409 WRITE_CONFLICT. Se conservó el cambio ganador y se revirtió la revisión del destino perdedor.
+- **Cascada y aborto.** Se usaron fixtures directas de lista, tres precios y tres tiendas. PRODUCT_IN_LIST bloqueó incluso con confirmación vigente u obsoleta sin revelar detalles. Se compararon los documentos antes y después del bloqueo, la cancelación y la confirmación obsoleta. Se indujo un fallo antes de borrar los precios, tras eliminar el producto y renovar dos tiendas. Se obtuvo 500 y se recuperaron todos los documentos y revisiones. El borrado confirmado retiró los tres precios y el producto, renovó dos tiendas en orden y conservó la ajena. Se verificó una sesión y transacción comunes en el seguimiento de comandos.
+- **Incidencias y estado.** Las colisiones y el fallo inducido produjeron los resultados previstos. Sin defectos observados que exigieran correcciones adicionales. Se comprobó identidad y retirada de cada base temporal. MongoDB quedó activo. `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1 con `No tests found!`, cero pruebas automatizadas. Las series manuales no sustituyen la suite de QA. Pendientes las carreras con endpoints reales de precios y listas en HU-09 y HU-15, Frontend, QA y la revisión y aprobación de Diego. Sin staging, commit, push, PR ni cambios en Issues.
+
+### Reproducción local de HU-05
+
+Desde la raíz ejecutar `bun run typecheck`, `bun test` y `git diff --check`. Con la API activa, `curl.exe -i http://localhost:3000/api/products` devuelve 401 sin sesión y `curl.exe -i -X PATCH http://localhost:3000/api/products` devuelve 405.
+
+Para comprobar el CRUD en aislamiento, preparar el ejemplo de «Reproducción local de HU-04» con el prefijo `cp_hu05_` en nombre y validación. En el bloque JavaScript de HU-04 conservar hasta la definición de `request` inclusive y sustituir desde `const created` hasta el primer `} finally {` por lo siguiente. Conservar la limpieza del ejemplo. Se verificaron 201, 200, 200, 200, 200, 404, 200 y la ausencia final de la base.
+
+```js
+    const category = await request("POST", path, "Granos");
+    const categoryId = (await category.json()).id;
+    const products = "/api/products";
+    const save = (method, url, name) => app.request(url, {
+      method, headers, body: JSON.stringify({ name, categoryId })
+    });
+    const created = await save("POST", products, "Arroz Sol 1 kg");
+    const item = products + "/" + (await created.json()).id;
+    console.log(created.status, (await save("PUT", item, "Arroz Sol 2 kg")).status,
+      (await request("GET", item)).status,
+      (await request("GET", products + "?q=sol&categoryId=" + categoryId)).status,
+      (await request("DELETE", item)).status, (await request("GET", item)).status,
+      (await request("DELETE", path + "/" + categoryId)).status);
+```

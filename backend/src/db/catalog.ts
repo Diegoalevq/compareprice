@@ -12,8 +12,9 @@ export function findCategory(categories: Categories, _id: ObjectId, session?: Cl
   return categories.findOne({ _id }, { session });
 }
 
-function categoryWriteError(error: unknown): never {
+export function catalogWriteError(error: unknown): never {
   if (error instanceof MongoServerError) {
+    if (error.hasErrorLabel("TransientTransactionError")) throw error;
     if (error.code === 11000 && error.keyPattern?.nameKey === 1 &&
         Object.keys(error.keyPattern).length === 1) {
       throw new AppError("DUPLICATE_NAME");
@@ -24,12 +25,12 @@ function categoryWriteError(error: unknown): never {
 }
 
 export async function insertCategory(categories: Categories, category: Category) {
-  await categories.insertOne(category).catch(categoryWriteError);
+  await categories.insertOne(category).catch(catalogWriteError);
 }
 
 export function updateCategory(categories: Categories, _id: ObjectId, changes: Omit<Category, "_id">) {
   return categories.findOneAndUpdate({ _id }, { $set: changes }, { returnDocument: "after" })
-    .catch(categoryWriteError);
+    .catch(catalogWriteError);
 }
 
 export function findCategoryProduct(products: Collections["products"], categoryId: ObjectId, session: ClientSession) {
