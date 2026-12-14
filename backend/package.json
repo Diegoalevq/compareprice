@@ -4,11 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "bun --env-file=../.env --watch src/index.ts",
-    "test": "bun test"
+    "seed": "bun src/seed.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "hono": "^4.0.0",
-    "mongodb": "^6.0.0"
+    "mongodb": "^6.0.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/bun": "^1.0.0"

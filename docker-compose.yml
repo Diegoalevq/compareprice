@@ -1,9 +1,89 @@
 services:
   mongodb:
     image: mongo:7
+    networks:
+      default:
+        aliases: [mongo]
+    command:
+      - bash
+      - -ec
+      - |
+        # El inicializador espera a MongoDB sin depender del healthcheck.
+        initialize() {
+          until gosu mongodb mongosh --quiet --eval 'db.adminCommand({ping: 1})' >/dev/null 2>&1; do
+            sleep 1
+          done
+          gosu mongodb mongosh --quiet --eval '
+            try {
+              const config = rs.conf();
+              if (config._id !== "rs0" || config.members.length !== 1 || config.members[0].host !== "mongo:27017") {
+                throw new Error("Configuración inesperada. Revisar rs.conf() antes de continuar.");
+              }
+            } catch (error) {
+              if (error.codeName !== "NotYetInitialized") throw error;
+              printjson(rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongo:27017"}]}));
+            }
+          '
+        }
+        initialize &
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - mongodb://127.0.0.1:27017/?directConnection=true
+        - --eval
+        - 'const h = db.hello(); quit(h.setName === "rs0" && h.isWritablePrimary && h.me === "mongo:27017" && h.hosts.length === 1 ? 0 : 1)'
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
     ports:
-      - "127.0.0.1:27017:27017"
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
     volumes:
       - mongo_data:/data/db
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/compareprice?replicaSet=rs0
+      PORT: "3000"
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_EXPIRES_IN: "3600"
+      CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-5173}
+      ADMIN_NAME: ${ADMIN_NAME:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r=await fetch('http://127.0.0.1:3000/api/health'); if(!r.ok || (await r.json()).status!=='ok') process.exit(1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: http://localhost:${PORT:-3000}/api
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 volumes:
   mongo_data:
