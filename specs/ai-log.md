@@ -1143,3 +1143,31 @@ Se reutilizó Fetch. AuthContext conserva el JWT solo en memoria y distingue las
 - Dos recorridos complementarios temporales con Edge, Vite y API local (0). Se revisaron capturas de precios a 1280 × 810 y catálogo a 390 × 844 sin desbordamiento horizontal. Solo se escribieron datos en dos bases propias de rs0 con prefijo cp_ui_. Se confirmó su eliminación y se retiraron perfiles, capturas y scripts temporales. Sin intervención en procesos habituales, Backend, Docker ni compareprice.
 - `git diff --check` satisfactorio. `bun --no-env-file test` en raíz devolvió `No tests found!` (1), cero pruebas permanentes ejecutadas. Las comprobaciones dirigidas no cubren exhaustivamente todos los casos límite ni sustituyen la QA formal.
 - Sin staging, commit, push ni PR. Pendientes auditoría independiente, decisión y aprobación de Diego y QA formal.
+
+## 2026-12-14 · Frontend · HU-11–HU-18 · Issues #14–#21
+
+Agente Frontend, OpenAI Codex (GPT-6), skill `frontend`. Diego autorizó agrupar las ocho historias de consumidor y solicitó integración real, comprobaciones aisladas y entrega local para auditoría. GitHub MCP confirmó el PR #49 integrado y los ocho Issues abiertos. El commit de integración en develop fue `b9a5146dd1307b09d8ff4c8a5b5f763be5afea2c`. La rama `feat/frontend-consumer-dashboard` comenzó limpia y coincidía con develop local y remoto.
+
+### Decisiones y alcance
+
+Se ampliaron la navegación, rutas protegidas, catálogo, controles y tipos del cliente. Se reutilizaron AuthContext, Fetch, useQuery, useEditor y el formato monetario. Se añadió /compare como selector y se cargan bajo demanda las páginas con Recharts. El historial conserva únicamente fechas observadas y separa las series sin rellenar huecos. Los filtros reemplazan la consulta anterior. La clasificación se consulta al abrir la comparación y permite actualizarla manualmente. El dashboard comparte ese componente y envía solo listId para los precios vigentes. Extremos, ahorros, clasificación y porcentajes proceden de la API. Sin nuevas dependencias.
+
+### Comprobaciones dirigidas con Edge y API temporal
+
+| Historia | Issue | Resultado observado |
+| --- | --- | --- |
+| HU-11 | #14 | Historial de arroz con 18 puntos, filtro de supermercado y fechas inclusivas con tres puntos, variación +40.00 %, un punto aislado, intervalo invertido y periodo vacío. |
+| HU-12 | #15 | Selección por nombre y categoría, pasta con dos mínimos y cacao sin precios. |
+| HU-13 | #16 | Ahorro de USD 0.25 en pasta, USD 0.00 en lentejas y datos insuficientes para té verde. |
+| HU-14 | #17 | Crear, renombrar, consultar y eliminar. Otra cuenta no pudo consultar ni comparar una lista ajena. |
+| HU-15 | #18 | Agregar 2 y luego 1 dejó 3 unidades. PUT fijó 4 y retirar dejó la lista vacía. Rechazo de 0, −1, 1.5 y 10001. |
+| HU-16 | #19 | Lista vacía, empates dobles y triples, único completo y recálculo del servidor tras editar. Dos arroces y una leche dieron USD 0.30 y USD 0.31, ahorro USD 0.01 y Oeste sin leche ni total. |
+| HU-17 | #20 | Dashboard con 29 productos con datos, 3 supermercados y 499 registros. Los cinco filtros combinados devolvieron 1 producto, 1 tienda y 3 registros. Clasificación personal independiente. |
+| HU-18 | #21 | Barras, líneas, selección de informe, variaciones, secciones de aumentos y disminuciones. Se limpiaron indicadores y gráficos con filtros incompatibles o rango invertido. |
+
+### Incidencias, resultados y pendientes
+
+- Typecheck conjunto en raíz (0) y build de Frontend (0, 677 módulos). En la primera apertura de Recharts en desarrollo, Vite recargó la página y se perdió la sesión en memoria. Se añadió Recharts a optimizeDeps.include en frontend/vite.config.ts. El recorrido interrumpido se completó después del ajuste (0), incluida la comprobación de cierre de sesión y acceso denegado a administradores.
+- Revisión visual en Edge del dashboard a 1366 × 1080 y 390 × 844, historial a 390 × 844 y clasificación a 1150 × 950. Las API temporales usaron los datos académicos en bases propias de rs0 con prefijo cp_consumer_. Se confirmó la eliminación de ambas bases y se retiraron scripts, capturas y perfiles temporales. Sin cambios en la base habitual, Backend, Docker, seed ni configuración privada.
+- `git diff --check` satisfactorio. `bun --no-env-file test` en raíz devolvió `No tests found!` (1), cero pruebas permanentes ejecutadas. Verificación dirigida, sin prueba de volumen de 1000 productos distintos ni suite formal.
+- Cambios locales sin staging, commit, push ni PR. Pendientes auditoría independiente, aprobación de Diego y QA formal.

@@ -6,7 +6,7 @@ import type { Category, Impact } from "../types/api"
 import { money } from "../utils/money"
 import { Modal, type ModalActions } from "./Controls"
 
-type Props = ModalActions & { resource: "products" | "categories" | "stores" | "prices"; item: Category }
+type Props = ModalActions & { resource: "products" | "categories" | "stores" | "prices" | "lists"; item: Category }
 
 function ImpactDetails({ impact, product }: { impact: Impact; product: boolean }) {
   const references = useQuery<Category[]>(product ? "stores" : "products")

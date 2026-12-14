@@ -4,7 +4,8 @@ import { useAuth } from "./context/AuthContext"
 
 const links = {
   admin: [["/admin/categories", "Categorías"], ["/admin/products", "Productos"], ["/admin/stores", "Supermercados"], ["/admin/prices", "Precios"]],
-  consumer: [["/products", "Catálogo"], ["/stores", "Supermercados"]],
+  consumer: [["/products", "Catálogo"], ["/compare", "Comparador"], ["/stores", "Supermercados"],
+    ["/lists", "Mis listas"], ["/dashboard", "Dashboard"]],
 }
 
 export default function App() {

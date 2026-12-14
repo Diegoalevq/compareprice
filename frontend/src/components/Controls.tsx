@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react"
 import { ApiError } from "../api/api"
-import { message } from "../hooks/useQuery"
+import { message, useQuery } from "../hooks/useQuery"
 import type { Category } from "../types/api"
 import { InputError } from "../utils/money"
 
@@ -39,6 +39,15 @@ export function Notice({ text, error = false }: { text?: string; error?: boolean
 }
 
 type Query = { data?: unknown[]; error?: string; reload: () => void }
+
+export function Load<T>({ path, children }: { path: string; children: (data: T) => ReactNode }) {
+  const { data, error, reload } = useQuery<T>(path)
+  if (error) return <div className="actions">
+    <Notice error text={error} /><button className="secondary" onClick={reload}>Reintentar</button>
+  </div>
+  if (data === undefined) return <p role="status">Cargando…</p>
+  return children(data)
+}
 
 export function Results({ queries, empty, children }: { queries: Query[]; empty: string; children: ReactNode }) {
   const failed = queries.find(q => q.error)
