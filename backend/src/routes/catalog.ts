@@ -65,7 +65,7 @@ export function categoryRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>)
   return routes;
 }
 
-function serializeProduct(product: Product) {
+export function serializeProduct(product: Product) {
   const { name, categoryId, brand, unit } = product;
   return { id: product._id.toHexString(), name, categoryId: categoryId.toHexString(), brand, unit };
 }

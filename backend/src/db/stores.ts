@@ -3,6 +3,12 @@ import { AppError } from "../utils/errors";
 import { catalogWriteError } from "./catalog";
 import type { Collections, Store } from "./collections";
 
+export function listStoreRefs(stores: Collections["stores"], session: ClientSession, storeId?: ObjectId) {
+  return stores.find<Pick<Store, "_id" | "name">>(storeId ? { _id: storeId } : {}, {
+    projection: { _id: 1, name: 1 }, session,
+  }).collation({ locale: "simple" }).sort({ nameKey: 1, _id: 1 }).toArray();
+}
+
 export function storeRepository({ stores, products, prices }: Collections) {
   function list() {
     return stores.find().collation({ locale: "simple" }).sort({ nameKey: 1, _id: 1 }).toArray();

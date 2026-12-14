@@ -710,3 +710,35 @@ $url = "$env:API_URL/products/$env:PRODUCT_ID/history"
 Invoke-RestMethod -Headers $headers -Uri "${url}?storeId=$env:STORE_ID&from=2025-05-01&to=2025-05-03" | ConvertTo-Json -Depth 6
 Invoke-RestMethod -Headers $headers -Uri "${url}?storeId=$env:STORE_ID&to=2024-12-31" | ConvertTo-Json -Depth 6
 ```
+
+## 2026-12-14 · Cierre Backend HU-11 (#14)
+
+GitHub MCP confirmó la integración del [PR #37](https://github.com/Diegoalevq/compareprice/pull/37) en develop. El commit del agente `2745e135256e4e3f2cc053650fbaf102f092f6ef` es el segundo padre de `10db2884737e18befa502ef050976944f68beab7`, verificado con Git y coincidente con develop remoto y la base de HU-12.
+
+## 2026-12-14 · Backend · Comparación de precios vigentes (#15)
+
+- **Encargo.** OpenAI Codex (GPT-6), skill backend, GitHub MCP, MongoDB MCP de lectura, PowerShell, Git, Docker, Bun y MongoDB rs0. Implementar GET /api/compare/:productId en feat/backend-price-compare para el [Issue #15](https://github.com/Diegoalevq/compareprice/issues/15). BR-05, BR-08, BR-11, BR-14, BR-15 y BR-16. Se consultó también el [Issue #16](https://github.com/Diegoalevq/compareprice/issues/16). Se incluyó BR-17 porque savingsCents es obligatorio en el contrato compartido. La verificación formal de HU-13 queda pendiente.
+- **Vigencia.** El servicio captura una vez el día comercial de Panamá antes de runTransaction. En una sesión se leen producto y tiendas y se ejecuta una agregación para todos los supermercados. currentPrices admite varios ids de producto, filtra hasta hoy y ordena por producto, tienda y fecha descendente conforme a uq_product_store_date. Se toma la primera observación de cada par. La selección es independiente del orden de carga y reutilizable para futuras consultas. Se comparte listStoreRefs con historial, con orden binario por nameKey e id. Se reutilizan serializeProduct y serializeStoreRef.
+- **Cálculos.** buildOffers conserva el orden de las tiendas e incluye una oferta por tienda, sin sucursales independientes, con fecha e importe null si faltan. summarizeAmounts recibe solo importes disponibles en centavos, determina extremos, ganadores en orden y estado sin alterar las entradas. Con una oferta disponible ambos extremos coinciden y su tienda gana. El ahorro es null con menos de dos precios y en otro caso máximo menos mínimo, incluido cero ante igualdad.
+- **AC-HU-12-01.** En A se cargaron 300 centavos del 5 de mayo de 2025 y después 100 del día 2. A conservó 300 como máximo, B ganó con 200 y C tuvo ambos campos null. Se excluyó una observación futura preparada directamente en la base aislada.
+- **AC-HU-12-02.** A y B ganaron conjuntamente con 200 frente a C con 300. Se verificó el orden A, B, C pese a crear las tiendas en orden inverso. También se comprobó el empate total con ahorro cero.
+- **AC-HU-12-03.** Otro producto sin precios devolvió las tres ofertas sin precio, extremos y ahorro null, ganadores vacíos y noData. Sin supermercados se obtuvo offers vacío y noData. Los avisos visuales corresponden a Frontend.
+- **HTTP.** 47 respuestas verificadas, incluidas preparación y regresiones. Se comprobaron precio único, separación de productos, importes de 1 a 100000000, permisos de consumer, visitante 401, admin 403, id inválido, producto ausente, parámetros, cuerpo y métodos indebidos con Allow GET. Tras borrar el vigente de A reaparecieron los 100 centavos del día 2. Pasaron las regresiones de catálogo, historial y precios manuales.
+- **Consistencia.** La monitorización mostró producto, tiendas, una agregación y commit con una misma sesión y transacción, snapshot y majority. Las consultas conservaron los documentos y revisiones. En otra petición se intercaló un POST real después de leer el producto y antes de consultar tiendas y precios. El POST sustituyó 300 por 200 en A conservando id. La comparación en curso vio 300 y la siguiente mostró 200 y empate con B.
+- **Funciones puras.** Diez comprobaciones directas satisfactorias fuera de HTTP, siete de extremos, estados, empates y ahorro y tres de ofertas, ausencia y conservación de entradas.
+- **Estado.** Sin incidencias funcionales detectadas. Typecheck y git diff --check dieron 0. Bun Test dio 1 con `No tests found!`, cero pruebas automatizadas. Git status --short mostró tres archivos nuevos y cinco modificados sin staging. Se verificó la identidad de la base temporal antes de eliminarla. MongoDB MCP mostró solo admin, config y local. Pendientes revisión de Diego, Frontend y QA. Sin cambios en transaction.ts, índices ni contratos. Sin commit, push, PR ni cambios en Issues.
+
+### Reproducción parcial en PowerShell
+
+Desde la raíz con una API aislada y el producto de AC-HU-12-01 preparado. Configurar en privado API_URL con el prefijo hasta /api, PRODUCT_ID y CONSUMER_TOKEN.
+
+```powershell
+Push-Location backend
+try { bun run typecheck } finally { Pop-Location }
+bun test
+git diff --check
+git status --short
+$headers = @{ Authorization = "Bearer $env:CONSUMER_TOKEN" }
+$url = "$env:API_URL/compare/$env:PRODUCT_ID"
+Invoke-RestMethod -Headers $headers -Uri $url | ConvertTo-Json -Depth 5
+```
