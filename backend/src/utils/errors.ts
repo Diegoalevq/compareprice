@@ -9,6 +9,9 @@ const errors = {
   NOT_FOUND: [404, "Recurso no encontrado"],
   METHOD_NOT_ALLOWED: [405, "Método no permitido"],
   DUPLICATE_EMAIL: [409, "El correo ya está registrado"],
+  DUPLICATE_NAME: [409, "El nombre ya está registrado"],
+  CATEGORY_IN_USE: [409, "La categoría tiene productos asociados"],
+  CONFIRM_REQUIRED: [409, "La categoría cambió desde la confirmación"],
   WRITE_CONFLICT: [409, "Conflicto de escritura"],
   TOO_LARGE: [413, "Solicitud demasiado grande"],
   RATE_LIMITED: [429, "Límite de solicitudes superado"],
@@ -26,9 +29,19 @@ export class AppError extends Error {
   }
 }
 
+export class ConfirmationRequired extends AppError {
+  readonly details;
+
+  constructor(id: string, revision: string) {
+    super("CONFIRM_REQUIRED");
+    this.details = { id, revision, prices: [], branches: [] };
+  }
+}
+
 export function errorResponse(error: unknown, c: Context) {
   const { code, message, status } = error instanceof AppError ? error : new AppError("INTERNAL_ERROR");
   // Tras interrumpir un cuerpo excesivo pueden quedar bytes pendientes en el socket.
   if (status === 413) c.header("Connection", "close");
-  return c.json({ error: { code, message } }, status);
+  const details = error instanceof ConfirmationRequired ? error.details : undefined;
+  return c.json({ error: { code, message, details } }, status);
 }

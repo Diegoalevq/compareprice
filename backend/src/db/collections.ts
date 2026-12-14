@@ -16,7 +16,7 @@ interface CatalogEntry {
   revision: ObjectId;
 }
 
-type Category = CatalogEntry;
+export type Category = CatalogEntry;
 
 interface Product extends CatalogEntry {
   brand?: string;

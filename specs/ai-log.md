@@ -219,3 +219,56 @@ En el ejemplo de PowerShell «Comprobación manual reproducible de HU-01» de es
     });
     console.log(registration.status, login.status, me.status);
 ```
+
+## 2026-12-14 · Cierre de Backend HU-03 (#6)
+
+GitHub MCP confirmó el [PR #29](https://github.com/Diegoalevq/compareprice/pull/29) integrado en `develop`. Git identificó la integración `e784483fb1c593fa405ca0f9ccf37155fddb8f25` con `ed61390` como segundo padre. El director autorizó la publicación. AC-HU-03-01, 02 y 03 siguen pendientes de validación integral con el seed, las demás operaciones comerciales y las listas privadas. Esta intervención comprueba los permisos de categorías.
+
+## 2026-12-14 · Backend · Gestión de categorías (#7)
+
+- **Encargo.** OpenAI Codex (GPT-6), skill `backend`, GitHub MCP, MongoDB MCP en lectura, Git, PowerShell, Docker Compose, Bun 1.3.11 y mongodb 6.22.0. En `feat/backend-categories`, implementar las cinco operaciones de categorías del [Issue #7](https://github.com/Diegoalevq/compareprice/issues/7), confirmado abierto. Se comprobó MongoDB saludable y rs0 con primario escribible.
+- **Cambios.** En `backend/src/` se crearon `routes/catalog.ts`, `services/catalog.ts`, `db/catalog.ts`, `db/transaction.ts`, `schemas/catalog.ts` y `schemas/common.ts`. Se modificaron `app.ts`, `db/collections.ts`, `middleware/input.ts`, `schemas/auth.ts`, `utils/errors.ts`, `utils/jwt.ts` y esta bitácora. Se compartieron los esquemas de nombre e id y se amplió Allow para varios métodos. Autenticación y rol antes del servicio. GET para ambos roles y escrituras solo para admin.
+- **Modelo.** POST y PUT atómicos. Nombre recortado de 1 a 120 puntos Unicode, sin controles. Clave en minúsculas que conserva tildes y espacios internos. Nueva revisión en cada edición. Índice existente uq_category_name y orden binario por nameKey e id. Solo id y name en Category.
+- **Borrado.** El cliente de la base abre y cierra la sesión mediante withSession. Dentro de withTransaction se leen categoría y productos, y se borra por id y revisión solo si está libre. Primario, snapshot y majority. Los productos tienen prioridad incluso con confirmación. HU-05 deberá renovar revision de la categoría destino dentro de la transacción de alta o cambio de categoría del producto.
+- **Contradicción y decisión humana.** La tabla de categorías omite CONFIRM_REQUIRED y el encargo excluía exponer revision, mientras que el paso 3 de Confirm en api.md exige el impacto y la revisión actual. Diego eligió aplicar íntegramente el paso 3. Se corrigió la respuesta provisional sin detalles. Ante confirmación obsoleta de una categoría libre, solo el admin autorizado recibe 409 CONFIRM_REQUIRED con id, revision vigente, prices y branches vacíos en error.details. Se conserva la categoría. CATEGORY_IN_USE mantiene prioridad. Sin revisión en respuestas normales ni cambios en contratos.
+- **Incidencias y correcciones.** El código instalado del driver declara inoperante timeoutMS de withTransaction. Se empleó un plazo monotónico de 30 segundos para iniciar reintentos, con confirmación explícita dentro del callback. El driver reintenta la transacción ante TransientTransactionError. Ante UnknownTransactionCommitResult se repite únicamente el commit y la incertidumbre persistente da 500. El plazo no interrumpe una operación de red en curso. Se corrigió un fallo inicial de estrechamiento de tipo del error capturado.
+- **HTTP real.** 73 comprobaciones manuales satisfactorias en la serie final, incluidas regresiones de salud, registro, login de ambos roles y perfil. Listado vacío, creación 201, consulta y edición 200 con id estable, revisión renovada, orden binario y campos públicos exactos. Visitantes 401 en las cinco rutas. Consumer pudo consultar y recibió 403 en las tres escrituras, sin cambios. Entradas, ids, consultas y cuerpos indebidos 400, ids inexistentes 404 y métodos incorrectos 405 con Allow. Duplicados normalizados 409, dos altas concurrentes 201 y 409 con un único documento. Nombre propio permitido. Una colisión de _id comprobada por separado no se tradujo a DUPLICATE_NAME.
+- **Revalidación de Confirm.** Se contrastó el contenido exacto de details con MongoDB. El visitante recibió 401 y el consumer 403 sin detalles. El administrador pudo confirmar con la revisión devuelta y obtuvo 200, seguido de 404 en la consulta. La categoría con productos siguió bloqueada incluso con revisión obsoleta.
+- **Integridad.** El seguimiento de comandos comprobó la misma sesión y número de transacción en las lecturas y el borrado, snapshot y commit majority. Un producto temporal directo provocó CATEGORY_IN_USE con y sin confirmación y ambos documentos se conservaron. Borrado libre 200 seguido de 404 y ausencia del listado. Un fallo inducido tras una escritura restauró el documento por aborto. Se simularon las etiquetas transitoria y de commit incierto sobre una sesión real. Hubo dos intentos, una orden de borrado y dos llamadas a commit, con cierre de sesión. No se simuló una caída real del primario ni se agotaron los 30 segundos.
+- **Estado.** AC-HU-04-01 a 03 comprobados en Backend. Se verificaron identidad y eliminación de las bases temporales. MongoDB siguió activo. `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1 con `No tests found!` y cero pruebas automatizadas. Diff y archivos nuevos revisados, sin staging, commit, push ni PR. Pendientes la carrera entre endpoints reales de HU-04 y HU-05, Frontend, QA, revisión y aprobación de Diego.
+
+### Reproducción local de HU-04
+
+Desde la raíz, ejecutar `bun run typecheck`, `bun test` y `git diff --check`. Con el backend activo, `curl.exe -i http://localhost:3000/api/categories` debe dar 401 y `curl.exe -i -X PATCH http://localhost:3000/api/categories` debe dar 405.
+
+Para probar las cinco operaciones, usar el ejemplo de PowerShell «Comprobación manual reproducible de HU-01» de esta bitácora, cambiar ambas apariciones de `cp_hu01_` por `cp_hu04_` y sustituir el bloque entre `await createIndexes(tables);` y el primer `} finally {` por el siguiente código. Conservar la preparación y la limpieza. Se verificaron 201, 200, 200, 200, 404, 200 y la ausencia final de la base.
+
+```js
+    const jwt = { secret: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"), expiresIn: 3600 };
+    const app = createApp({ db, jwt, corsOrigin: "http://localhost:5173" });
+    const password = crypto.randomUUID();
+    const passwordHash = await Bun.password.hash(password, { algorithm: "argon2id", memoryCost: 65536, timeCost: 2 });
+    await tables.users.insertOne({ email, passwordHash, name: "Fixture", role: "admin", createdAt: new Date() });
+    const login = await app.request("/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password })
+    });
+    const headers = { "Content-Type": "application/json", Authorization: "Bearer " + (await login.json()).token };
+    const path = "/api/categories";
+    const request = (method, url, name) => app.request(url, {
+      method, headers, body: name ? JSON.stringify({ name }) : undefined
+    });
+    const created = await request("POST", path, "Granos");
+    const item = path + "/" + (await created.json()).id;
+    console.log(created.status, (await request("PUT", item, "Cereales")).status,
+      (await request("GET", item)).status, (await request("DELETE", item)).status,
+      (await request("GET", item)).status, (await request("GET", path)).status);
+```
+
+## 2026-12-14 · Backend · Revisión transaccional de HU-04 (#7)
+
+- **Encargo.** OpenAI Codex (GPT-6), skill `backend`, en `feat/backend-categories`. Tras la auditoría estática favorable de ChatGPT sobre el CRUD, Diego solicitó verificar el commit explícito en `withTransaction` antes del commit de Git. Se revisaron `src/sessions.ts`, `lib/sessions.js`, `lib/mongo_client.js` y `mongodb.d.ts` del driver 6.22.0 instalado.
+- **Diagnóstico.** El driver reconoce TRANSACTION_COMMITTED y retorna el resultado sin otra confirmación. En una transacción vacía, TRANSACTION_COMMITTED_EMPTY produce una segunda llamada local sin comandos al servidor. El driver admite reintentos transitorios durante 120 segundos y timeoutMS está marcado sin efecto. Antes de corregir, al vencer el plazo de la aplicación podía iniciarse otra transacción local sin ejecutar negocio. Además, convertir un 112 sin etiqueta en AppError dentro del callback tras un commit fallido provocaba un aborto de una transacción ya finalizada. MongoTransactionError ocultaba el 409 y producía 500.
+- **Corrección.** Solo se ajustó `backend/src/db/transaction.ts` y esta bitácora. Se aborta si la transacción sigue activa antes de comprobar el plazo de reintento. Se devuelve el error terminal para lanzarlo fuera de withTransaction. El driver conserva el control de las repeticiones del negocio y se mantuvo el tratamiento de commit incierto. Los 30 segundos limitan el inicio de reintentos, sin cancelar operaciones de red en curso.
+- **Simulación temporal.** 24 escenarios comprobados con Bun, sesiones y métodos del driver instalado, transición de estado simulada, transporte sustituido en memoria y reloj controlado. Se validaron estados HTTP, códigos públicos, conteos de inicio, negocio, commit y aborto, cero inicios tardíos y cierre de todas las sesiones. El transitorio 251 agotado dio 500 y el conflicto 112 agotado dio 409 WRITE_CONFLICT. La incertidumbre seguida de error fatal, transitorio o 112 dio 500 sin repetir negocio. Se preservó CATEGORY_IN_USE. Sin pruebas permanentes ni espera real de 30 segundos.
+- **Regresión.** Se repitieron satisfactoriamente las 73 comprobaciones HTTP de HU-04 en una base temporal con rs0, incluido borrado libre con un único comando de commit, CATEGORY_IN_USE prioritario y CONFIRM_REQUIRED con detalles exactos. Se comprobó la reversión al forzar un aborto y, con etiquetas simuladas, dos intentos, un borrado y dos llamadas a commit. Se verificó la identidad y retirada de la base. MongoDB MCP solo mostró admin, config y local. No se provocó una avería real de red.
+- **Validación y decisión humana.** `bun run typecheck` y `git diff --check` dieron 0. `bun test` dio 1, `No tests found!`, cero pruebas automatizadas. El director aún debe revisar la corrección y autorizar el commit. Sin staging, commit, push, PR ni cambios en Issues. HU-05 pendiente.

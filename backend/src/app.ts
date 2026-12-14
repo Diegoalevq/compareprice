@@ -7,6 +7,7 @@ import { cors } from "./middleware/cors";
 import { noBody, noQuery, requireMethod } from "./middleware/input";
 import { rateLimit, type Environment } from "./middleware/limits";
 import { loginRoute, meRoute, registerRoute } from "./routes/auth";
+import { categoryRoutes } from "./routes/catalog";
 import type { JwtConfig } from "./utils/jwt";
 import { healthRoute } from "./routes/health";
 import { AppError, errorResponse } from "./utils/errors";
@@ -20,6 +21,7 @@ interface Dependencies {
 
 export function createApp({ db, corsOrigin, jwt, now = () => new Date() }: Dependencies) {
   const { users } = collections(db);
+  const auth = authenticate(users, now, jwt);
   const app = new Hono<Environment>();
   app.onError(errorResponse);
   app.notFound((c) => errorResponse(new AppError("NOT_FOUND"), c));
@@ -30,11 +32,12 @@ export function createApp({ db, corsOrigin, jwt, now = () => new Date() }: Depen
   app.all(
     "/api/auth/me",
     requireMethod("GET"),
-    authenticate(users, now, jwt),
+    auth,
     requireRole("admin", "consumer"),
     noQuery,
     noBody,
     meRoute,
   );
+  app.route("/api/categories", categoryRoutes(db, auth));
   return app;
 }
