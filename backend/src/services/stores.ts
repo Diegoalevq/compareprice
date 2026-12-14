@@ -10,8 +10,12 @@ function serializeBranch({ _id, name, address }: Branch) {
   return { id: _id.toHexString(), name, address };
 }
 
-export function serializeStore({ _id, name, revision, branches }: Store) {
-  return { id: _id.toHexString(), name, revision: revision.toHexString(), branches: branches.map(serializeBranch) };
+export function serializeStoreRef({ _id, name }: Pick<Store, "_id" | "name">) {
+  return { id: _id.toHexString(), name };
+}
+
+export function serializeStore(store: Store) {
+  return { ...serializeStoreRef(store), revision: store.revision.toHexString(), branches: store.branches.map(serializeBranch) };
 }
 
 function buildStore({ name, branches }: StoreCreate | StoreUpdate, previous?: Store): Store {

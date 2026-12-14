@@ -41,7 +41,7 @@ export function createApp({ db, corsOrigin, jwt, now = () => new Date() }: Depen
     meRoute,
   );
   app.route("/api/categories", categoryRoutes(db, auth));
-  app.route("/api/products", productRoutes(db, auth));
+  app.route("/api/products", productRoutes(db, auth, now));
   app.route("/api/stores", storeRoutes(db, auth));
   app.route("/api/prices", priceRoutes(db, auth, now));
   return app;

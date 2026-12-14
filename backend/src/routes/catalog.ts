@@ -5,6 +5,8 @@ import { requireRole, type AuthEnvironment } from "../middleware/auth";
 import { noBody, noQuery, readJson, requireMethod } from "../middleware/input";
 import { confirmSchema, namedSchema, productQuery, productSchema } from "../schemas/catalog";
 import { productService } from "../services/products";
+import { historyQuery } from "../schemas/prices";
+import { readHistory } from "../services/history";
 import { idSchema } from "../schemas/common";
 import { categoryService } from "../services/catalog";
 import { AppError } from "../utils/errors";
@@ -74,7 +76,7 @@ async function readProduct(request: Request) {
   return input.data;
 }
 
-export function productRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>) {
+export function productRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>, now: () => Date) {
   const routes = new Hono<AuthEnvironment>();
   const products = productService(db);
   const reader = requireRole("admin", "consumer");
@@ -90,6 +92,15 @@ export function productRoutes(db: Db, auth: MiddlewareHandler<AuthEnvironment>) 
   routes.post("/", admin, noQuery, async (c) => {
     const product = await products.create(await readProduct(c.req.raw));
     return c.json(serializeProduct(product), 201);
+  });
+
+  routes.all("/:id/history", requireMethod("GET"), auth, requireRole("consumer"), noBody, async (c) => {
+    const id = catalogId(c.req.param("id"));
+    const params = new URL(c.req.url).searchParams;
+    const query = historyQuery.safeParse(Object.fromEntries(params));
+    if (!query.success || params.size !== Object.keys(query.data).length) throw new AppError("INVALID_INPUT");
+    const { product, series } = await readHistory(db, id, query.data, now);
+    return c.json({ product: serializeProduct(product), series });
   });
 
   routes.all("/:id", requireMethod("GET", "PUT", "DELETE"), auth);
